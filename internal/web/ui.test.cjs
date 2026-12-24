@@ -35,6 +35,7 @@ test("deriveEndpoints keeps a reverse-proxy prefix and maps all routes", () => {
   assert.equal(endpoints.signoutUrl, base + "/accounts/signout");
   assert.equal(endpoints.quotaUrl, base + "/accounts/quota");
   assert.equal(endpoints.credentialsUrl, "/gateway/cpa/v0/management/auth-files");
+  assert.equal(endpoints.fieldsUrl, "/gateway/cpa/v0/management/auth-files/fields");
   assert.equal(endpoints.statusUrl, "/gateway/cpa/v0/management/auth-files/status");
 });
 
@@ -356,10 +357,10 @@ function scriptedBackend() {
     if (url.endsWith("/accounts") && init.method === "GET") {
       return makeResponse(200, { accounts: state.accounts });
     }
-    if (url.endsWith("/accounts") && init.method === "PATCH") {
-      const account = state.accounts.find((item) => item.auth_index === body.auth_index);
+    if (url.endsWith("/v0/management/auth-files/fields") && init.method === "PATCH") {
+      const account = state.accounts.find((item) => item.name === body.name);
       if (account) account.mode = body.mode;
-      return makeResponse(200, { ok: true, mode: body.mode });
+      return makeResponse(200, { status: "ok" });
     }
     if (url.endsWith("/accounts/quota")) {
       if (body.auth_index === "idx-1") {
@@ -475,8 +476,8 @@ test("DOM flow: connect, accounts, quota, mode change, import, login and account
   modeSelect.value = "messages";
   modeSelect.dispatch("change");
   await flush();
-  const patch = backend.requests.find((req) => req.method === "PATCH" && req.url.endsWith("/accounts"));
-  assert.deepEqual(patch.body, { auth_index: "idx-1", mode: "messages" });
+  const patch = backend.requests.find((req) => req.method === "PATCH" && req.url.endsWith("/auth-files/fields"));
+  assert.deepEqual(patch.body, { name: "opendesign-u.json", mode: "messages" });
   assert.match(doc.getElementById("status").textContent, /已切换模式/);
   cards = findAll(app, (node) => node.className === "account");
   assert.equal(findAll(cards[0], (node) => node.tagName === "SELECT")[0].value, "messages");

@@ -203,11 +203,12 @@ curl -H "Authorization: Bearer $CPA_MANAGEMENT_KEY" \
   `textContent` / DOM API 渲染。
 - 页面首次使用需输入 CPA 管理密钥；密钥只随 `Authorization: Bearer` 发送，仅保存在当前
   标签页 `sessionStorage`（不使用 `localStorage`，不写入 URL、页面文本或日志）。
-- 账号列表展示：备注/文件名、模式下拉、provider、模型数量与 revision、登录/停用状态、
+- 账号列表展示：备注/文件名、模式下拉、模型数量与 revision、登录/停用状态、
   配额条（5 小时 / 7 天剩余比例与重置时间）、余额、工作区；支持启用/停用、刷新模型、
   刷新配额、退出登录（调用 `POST /api/v1/cli/logout` 撤销 controlKey）、删除账号文件。
-- 所有管理接口（需 CPA 管理密钥）：
-  - `GET/PATCH /v0/management/plugins/cliproxyapi-opendesign-provider/accounts`
+- 切换模式、启用/停用、删除账号直接使用 CPA 自带的 `/v0/management/auth-files` 接口。
+- 插件自己的管理接口（需 CPA 管理密钥）：
+  - `GET /v0/management/plugins/cliproxyapi-opendesign-provider/accounts`
   - `POST /v0/management/plugins/cliproxyapi-opendesign-provider/keys`
   - `POST /v0/management/plugins/cliproxyapi-opendesign-provider/accounts/login`
   - `GET /v0/management/plugins/cliproxyapi-opendesign-provider/accounts/login/status?id=...`

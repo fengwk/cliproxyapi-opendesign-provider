@@ -322,9 +322,9 @@ func TestModeChangeTakesEffectWithoutRestart(t *testing.T) {
 		t.Fatalf("initial account = %+v", account)
 	}
 
-	status, raw := h.mgmt(http.MethodPatch, pluginRoute+"/accounts", map[string]string{
-		"auth_index": account.AuthIndex,
-		"mode":       "responses",
+	status, raw := h.mgmt(http.MethodPatch, authFilesRoute+"/fields", map[string]string{
+		"name": account.Name,
+		"mode": "responses",
 	})
 	if status != http.StatusOK {
 		t.Fatalf("mode change to responses status=%d body=%s", status, raw)
@@ -335,13 +335,14 @@ func TestModeChangeTakesEffectWithoutRestart(t *testing.T) {
 	if !account.ModeValid {
 		t.Fatalf("responses mode marked invalid: %+v", account)
 	}
-	authPath := filepath.Join(h.authDir, "opendesign-key-mode.json")
-	h.waitFor(10*time.Second, "auth file rewritten to codex", func() (bool, error) {
-		data, err := os.ReadFile(authPath)
-		if err != nil {
-			return false, nil
-		}
-		return strings.Contains(string(data), `"type":"codex"`), nil
+	// The switch must survive a restart: CPA leaves the previous runtime type in
+	// the file, so the plugin has to resolve the provider from the mode.
+	h.restart()
+	h.waitAccount("opendesign-key-mode.json", 20*time.Second, func(a accountInfo) bool {
+		return a.Mode == "responses" && a.Provider == "codex"
+	})
+	h.waitFor(20*time.Second, "model after restart", func() (bool, error) {
+		return containsString(h.models(), "od-model-a"), nil
 	})
 
 	gw.resetRequests()
@@ -354,9 +355,9 @@ func TestModeChangeTakesEffectWithoutRestart(t *testing.T) {
 		t.Fatalf("responses-mode upstream = %+v", posts)
 	}
 
-	status, raw = h.mgmt(http.MethodPatch, pluginRoute+"/accounts", map[string]string{
-		"auth_index": account.AuthIndex,
-		"mode":       "messages",
+	status, raw = h.mgmt(http.MethodPatch, authFilesRoute+"/fields", map[string]string{
+		"name": account.Name,
+		"mode": "messages",
 	})
 	if status != http.StatusOK {
 		t.Fatalf("mode change to messages status=%d body=%s", status, raw)
@@ -364,14 +365,6 @@ func TestModeChangeTakesEffectWithoutRestart(t *testing.T) {
 	h.waitAccount("opendesign-key-mode.json", 10*time.Second, func(a accountInfo) bool {
 		return a.Mode == "messages" && a.Provider == "claude"
 	})
-	h.waitFor(10*time.Second, "auth file rewritten to claude", func() (bool, error) {
-		data, err := os.ReadFile(authPath)
-		if err != nil {
-			return false, nil
-		}
-		return strings.Contains(string(data), `"type":"claude"`), nil
-	})
-
 	// Some host versions update the model-to-provider binding asynchronously
 	// after the auth file changes; wait until the new provider serves traffic.
 	h.waitFor(10*time.Second, "messages provider registration", func() (bool, error) {
@@ -698,9 +691,9 @@ func TestLoginEndToEndAndReloginUpdatesSameFile(t *testing.T) {
 		return a.SignedIn && a.Label == "Work" && a.Disabled
 	})
 	account := h.accountByName(fileName)
-	status, raw := h.mgmt(http.MethodPatch, pluginRoute+"/accounts", map[string]string{
-		"auth_index": account.AuthIndex,
-		"mode":       "responses",
+	status, raw := h.mgmt(http.MethodPatch, authFilesRoute+"/fields", map[string]string{
+		"name": account.Name,
+		"mode": "responses",
 	})
 	if status != http.StatusOK {
 		t.Fatalf("patch mode status=%d body=%s", status, raw)

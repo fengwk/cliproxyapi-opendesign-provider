@@ -41,7 +41,6 @@ func managementRegistration() managementRegistrationResponse {
 	return managementRegistrationResponse{
 		Routes: []pluginapi.ManagementRoute{
 			{Method: http.MethodGet, Path: accountsRoute, Description: "List OpenDesign accounts."},
-			{Method: http.MethodPatch, Path: accountsRoute, Description: "Change the mode of one OpenDesign account."},
 			{Method: http.MethodPost, Path: keysRoute, Description: "Import OpenDesign API keys."},
 			{Method: http.MethodPost, Path: loginRoute, Description: "Start an OpenDesign device sign-in."},
 			{Method: http.MethodGet, Path: loginStatusRoute, Description: "Poll an OpenDesign device sign-in."},
@@ -73,8 +72,6 @@ func (m *Manager) handleManagement(request []byte) ([]byte, error) {
 	switch {
 	case method == http.MethodGet && path == managementPath+accountsRoute:
 		return m.listAccounts()
-	case method == http.MethodPatch && path == managementPath+accountsRoute:
-		return m.patchAccountMode(req.Body)
 	case method == http.MethodPost && path == managementPath+keysRoute:
 		return m.importKeys(req.Body)
 	case method == http.MethodPost && path == managementPath+loginRoute:
@@ -273,43 +270,6 @@ func firstNonEmptyString(values ...string) string {
 		}
 	}
 	return ""
-}
-
-type patchModeRequest struct {
-	AuthIndex string `json:"auth_index"`
-	Mode      string `json:"mode"`
-}
-
-func (m *Manager) patchAccountMode(body []byte) ([]byte, error) {
-	var req patchModeRequest
-	if err := decodeStrictObject(body, &req); err != nil {
-		return managementJSON(http.StatusBadRequest, map[string]string{"error": "invalid mode request"})
-	}
-	req.AuthIndex = strings.TrimSpace(req.AuthIndex)
-	if req.AuthIndex == "" || !validMode(req.Mode) {
-		return managementJSON(http.StatusBadRequest, map[string]string{"error": "invalid mode request"})
-	}
-	m.importMu.Lock()
-	defer m.importMu.Unlock()
-	entry, raw, err := findOursAccount(m.bridge, req.AuthIndex)
-	if err != nil {
-		return managementError(err)
-	}
-	fields, err := decodeRawObject(raw)
-	if err != nil {
-		return managementJSON(http.StatusBadGateway, map[string]string{"error": "unable to update account"})
-	}
-	if err := setRawField(fields, modeField, req.Mode); err != nil {
-		return managementJSON(http.StatusBadGateway, map[string]string{"error": "unable to update account"})
-	}
-	updated, err := marshalRawObject(fields)
-	if err != nil {
-		return managementJSON(http.StatusBadGateway, map[string]string{"error": "unable to update account"})
-	}
-	if err := m.bridge.AuthSave(entry.Name, updated); err != nil {
-		return managementJSON(http.StatusBadGateway, map[string]string{"error": "unable to update account"})
-	}
-	return managementJSON(http.StatusOK, map[string]any{"ok": true, "mode": req.Mode})
 }
 
 type importKeysRequest struct {

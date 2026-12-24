@@ -73,6 +73,7 @@ function deriveEndpoints(locationLike) {
     signoutUrl: base + "/accounts/signout",
     quotaUrl: base + "/accounts/quota",
     credentialsUrl: prefix + "/v0/management/auth-files",
+    fieldsUrl: prefix + "/v0/management/auth-files/fields",
     statusUrl: prefix + "/v0/management/auth-files/status"
   };
 }
@@ -733,12 +734,12 @@ function initApp(win, doc) {
   /* ---- account actions ---- */
 
   function patchMode(account, select, mode) {
-    apiFetch(endpoints.accountsUrl, {
+    apiFetch(endpoints.fieldsUrl, {
       method: "PATCH",
-      body: { auth_index: account.auth_index, mode: mode }
+      body: { name: account.name, mode: mode }
     }).then(function () {
       return loadAccounts().then(function () {
-        setStatus("已切换模式，立即生效。", "ok");
+        setStatus("已切换模式，几秒内生效。", "ok");
       });
     }).catch(function (err) {
       select.value = account.mode || MODES[0];
@@ -848,9 +849,6 @@ function initApp(win, doc) {
         }
         if (!account.mode_valid) {
           badges.appendChild(el("span", "badge warn", "模式无效"));
-        }
-        if (account.provider) {
-          badges.appendChild(el("span", "badge", account.provider));
         }
         badges.appendChild(el("span", "badge", "模型 " + account.model_count));
         head.appendChild(badges);
