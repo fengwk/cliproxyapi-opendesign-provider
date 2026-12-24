@@ -25,10 +25,6 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
       - name: Vet
         run: go vet ./...
 
@@ -40,9 +36,6 @@ jobs:
 
       - name: Go race tests
         run: go test -race ./...
-
-      - name: UI tests
-        run: node --test internal/web/ui.test.cjs
 
       - name: Delivery script tests
         env:

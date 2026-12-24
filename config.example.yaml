@@ -1,8 +1,6 @@
 # CLIProxyAPI OpenDesign 插件配置示例
 #
-# 复制到 CLIProxyAPI 的 config.yaml 并替换管理密钥、客户端密钥与凭据。
-# 插件只负责注册 OpenDesign 账号、模型目录与配额；模型流量全部由 CPA 内置
-# 执行器转发，插件不接管路由、不读取请求体。
+# 复制到 CLIProxyAPI 的 config.yaml 并替换管理密钥与客户端密钥。
 config-version: 8
 
 server:
@@ -12,8 +10,6 @@ server:
 management:
   allow-remote: false
   secret-key: "replace-with-management-password"
-  # 插件管理页面通过 CPA 管理密钥调用管理接口；静态资源页面本身是公开的。
-  disable-control-panel: false
 
 access:
   api-keys:
@@ -32,31 +28,7 @@ plugins:
   configs:
     cliproxyapi-opendesign-provider:
       enabled: true
-      # 模型网关源站：chat / responses 模式使用 <base-url>/v1，messages 模式使用
-      # <base-url>（不带 /v1）；模型目录读取 <base-url>/v1/models。
+      # 模型接口
       base-url: "https://amr-link.open-design.ai"
-      # 账号 API 源站：设备授权登录、配额与登出都走这里。
+      # 登录和额度接口
       account-api-url: "https://amr-api.open-design.ai"
-
-# 原生插件库安装位置（参见 `make build` 与 release 包）：
-#   <plugins.dir>/<goos>/<goarch>/cliproxyapi-opendesign-provider.so
-#
-# 账号模式（写在各 auth 文件的 mode 字段，可在管理页面即时切换，无需重启）：
-#   chat（默认）：provider=openai-compatible-opendesign，base_url=<base-url>/v1
-#   responses：   provider=codex，base_url=<base-url>/v1
-#   messages：    provider=claude，base_url=<base-url>（不带 /v1）
-#
-# 管理接口（需要 CPA 管理密钥）：
-#   GET    /v0/management/plugins/cliproxyapi-opendesign-provider/accounts
-#   PATCH  /v0/management/plugins/cliproxyapi-opendesign-provider/accounts
-#   POST   /v0/management/plugins/cliproxyapi-opendesign-provider/keys
-#   POST   /v0/management/plugins/cliproxyapi-opendesign-provider/accounts/login
-#   GET    /v0/management/plugins/cliproxyapi-opendesign-provider/accounts/login/status
-#   POST   /v0/management/plugins/cliproxyapi-opendesign-provider/accounts/login/cancel
-#   POST   /v0/management/plugins/cliproxyapi-opendesign-provider/accounts/refresh-models
-#   POST   /v0/management/plugins/cliproxyapi-opendesign-provider/accounts/signout
-#   POST   /v0/management/plugins/cliproxyapi-opendesign-provider/accounts/quota
-#   POST   /v0/management/quota/fetch（CPA 统一配额入口，仅 chat 模式账号）
-#   GET    /v0/management/opendesign-auth-url + /v0/management/get-auth-status（CPA 原生登录）
-#   资源页面（公开、无密钥）：
-#   GET    /v0/resource/plugins/cliproxyapi-opendesign-provider/ui

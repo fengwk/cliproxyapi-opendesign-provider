@@ -1,5 +1,5 @@
 // Command cliproxyapi-opendesign-provider builds the CLIProxyAPI native plugin
-// shared library enforcing per-authenticator in-flight concurrency limits.
+// shared library for OpenDesign Cloud accounts.
 // This file is CGO glue only: every RPC method is forwarded into
 // internal/plugin.
 package main

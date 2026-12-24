@@ -5,41 +5,35 @@ package plugin
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginabi"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
+
+	"github.com/fengwk/cliproxyapi-opendesign-provider/internal/accountfile"
+	"github.com/fengwk/cliproxyapi-opendesign-provider/internal/opendesign"
 )
 
 const (
-	// PluginID is the host-local plugin identifier and resource route prefix.
+	// PluginID is the host-local plugin identifier.
 	PluginID = "cliproxyapi-opendesign-provider"
-	// PluginName is the human-readable name shown by the host store and menu.
+	// PluginName is the human-readable display name.
 	PluginName = "OpenDesign"
-	// ProviderID is the OpenAI-compatible provider key used by chat-mode accounts.
-	ProviderID = "openai-compatible-opendesign"
+	// ProviderID is the OpenAI-compatible provider key used by every account.
+	ProviderID = accountfile.ProviderType
 	// AuthIdentifier is the provider identifier used by CPA's native login flow.
-	AuthIdentifier = "opendesign"
-	// QuotaIdentifier is the quota provider identifier.
-	QuotaIdentifier = "opendesign"
+	AuthIdentifier = accountfile.OAuthProvider
 	// GitHubRepository is the project repository reported in plugin metadata.
 	GitHubRepository = "https://github.com/fengwk/cliproxyapi-opendesign-provider"
-	// DefaultBaseURL is the default OpenDesign model gateway origin.
-	DefaultBaseURL = "https://amr-link.open-design.ai"
-	// DefaultAccountAPIURL is the default OpenDesign account API origin.
-	DefaultAccountAPIURL = "https://amr-api.open-design.ai"
-	// CompatName is the compatibility entry name for the OpenAI-compatible provider.
-	CompatName = "opendesign"
-	// modelNoneProvider is a deliberately non-matching provider key returned for
-	// auth records owned by other providers so CPA keeps their native models.
-	modelNoneProvider = "opendesign-none"
+	// noModelsProvider matches no credential, see handleModelsForAuth.
+	noModelsProvider = "opendesign-none"
 )
 
 // Version is overridden at build time through -ldflags.
 var Version = "0.1.2"
 
-// minimumHostSchema is the oldest host plugin schema this plugin supports.
 const minimumHostSchema uint32 = 6
 
 // Metadata returns the plugin registration metadata.
@@ -53,12 +47,12 @@ func Metadata() pluginapi.Metadata {
 			{
 				Name:        "base-url",
 				Type:        pluginapi.ConfigFieldTypeString,
-				Description: "OpenDesign model gateway origin (default: " + DefaultBaseURL + "). /v1 is appended for chat/responses modes and model discovery; messages mode uses the origin without /v1.",
+				Description: "OpenDesign model gateway origin (default: " + DefaultBaseURL + "); /v1 is appended for chat completions and model discovery.",
 			},
 			{
 				Name:        "account-api-url",
 				Type:        pluginapi.ConfigFieldTypeString,
-				Description: "OpenDesign account API origin used for sign-in, quota and logout (default: " + DefaultAccountAPIURL + ").",
+				Description: "OpenDesign account API origin used for sign-in and quota (default: " + DefaultAccountAPIURL + ").",
 			},
 		},
 	}
@@ -68,7 +62,6 @@ type registrationCapabilities struct {
 	AuthProvider  bool `json:"auth_provider"`
 	ModelProvider bool `json:"model_provider"`
 	QuotaProvider bool `json:"quota_provider"`
-	ManagementAPI bool `json:"management_api"`
 }
 
 type registration struct {
@@ -92,7 +85,6 @@ func registrationResponse(hostSchema uint32) (registration, error) {
 			AuthProvider:  true,
 			ModelProvider: true,
 			QuotaProvider: true,
-			ManagementAPI: true,
 		},
 	}, nil
 }
@@ -116,6 +108,7 @@ func pluginError(code, message string, status int) *PluginError {
 	return &PluginError{Code: code, Message: message, HTTPStatus: status}
 }
 
+// safeLogError describes err without any upstream or credential text.
 func safeLogError(err error) string {
 	if err == nil {
 		return ""
@@ -125,6 +118,10 @@ func safeLogError(err error) string {
 	}
 	if he, ok := err.(*HostError); ok {
 		return "host_" + he.Code
+	}
+	var apiErr *opendesign.APIError
+	if errors.As(err, &apiErr) {
+		return apiErr.Error()
 	}
 	return "upstream_error"
 }

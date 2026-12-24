@@ -11,6 +11,12 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
+// DefaultBaseURL is the default OpenDesign model gateway origin.
+const DefaultBaseURL = "https://amr-link.open-design.ai"
+
+// DefaultAccountAPIURL is the default OpenDesign account API origin.
+const DefaultAccountAPIURL = "https://amr-api.open-design.ai"
+
 // Config is one immutable plugin configuration snapshot.
 type Config struct {
 	BaseURL       string
@@ -18,10 +24,7 @@ type Config struct {
 }
 
 func defaultConfig() Config {
-	return Config{
-		BaseURL:       DefaultBaseURL,
-		AccountAPIURL: DefaultAccountAPIURL,
-	}
+	return Config{BaseURL: DefaultBaseURL, AccountAPIURL: DefaultAccountAPIURL}
 }
 
 type rawConfig struct {
@@ -30,6 +33,8 @@ type rawConfig struct {
 	Enabled       *bool     `yaml:"enabled"`
 	Priority      *int      `yaml:"priority"`
 	Store         yaml.Node `yaml:"store"`
+	// Mode is a leftover key from earlier releases and is ignored.
+	Mode yaml.Node `yaml:"mode"`
 }
 
 // parseConfig decodes and validates the lifecycle config YAML. Host-owned keys
@@ -67,6 +72,42 @@ func parseConfig(configYAML []byte) (Config, error) {
 	return cfg, nil
 }
 
+// ModelBaseURL is the chat base_url attribute for every account.
+func (c Config) ModelBaseURL() string {
+	return c.BaseURL + "/v1"
+}
+
+// ResolveAccountAPIURL returns the account API of a stored account: its own URL
+// when trusted, otherwise the configured one.
+func (c Config) ResolveAccountAPIURL(stored string) string {
+	if trusted := c.TrustedAccountURL(stored); trusted != "" {
+		return trusted
+	}
+	return c.AccountAPIURL
+}
+
+// TrustedAccountURL returns raw when account keys may be sent to it: an
+// official OpenDesign host or a configured origin. Otherwise it returns "".
+func (c Config) TrustedAccountURL(raw string) string {
+	normalized, err := validateOriginURL(raw, "url")
+	if err != nil {
+		return ""
+	}
+	parsed, err := url.Parse(normalized)
+	if err != nil {
+		return ""
+	}
+	if host := parsed.Hostname(); parsed.Scheme == "https" && (host == "open-design.ai" || strings.HasSuffix(host, ".open-design.ai")) {
+		return normalized
+	}
+	for _, configured := range []string{c.AccountAPIURL, c.BaseURL} {
+		if trusted, err := url.Parse(configured); err == nil && trusted.Scheme == parsed.Scheme && trusted.Host == parsed.Host {
+			return normalized
+		}
+	}
+	return ""
+}
+
 // validateOriginURL accepts https origins (optionally with a path prefix) and
 // plain http only for loopback hosts used by local tests.
 func validateOriginURL(raw, field string) (string, error) {
@@ -100,58 +141,4 @@ func isLoopbackHost(host string) bool {
 	default:
 		return false
 	}
-}
-
-// providerForMode maps an account mode to the CPA runtime provider key.
-func providerForMode(mode string) string {
-	switch mode {
-	case modeResponses:
-		return "codex"
-	case modeMessages:
-		return "claude"
-	default:
-		return ProviderID
-	}
-}
-
-// modelBaseURL is the auth base_url attribute for one account mode.
-func modelBaseURL(cfg Config, mode string) string {
-	base := strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
-	if base == "" {
-		base = DefaultBaseURL
-	}
-	if mode == modeMessages {
-		return base
-	}
-	return base + "/v1"
-}
-
-// modelsURL is the model catalog endpoint.
-func modelsURL(cfg Config) string {
-	base := strings.TrimRight(strings.TrimSpace(cfg.BaseURL), "/")
-	if base == "" {
-		base = DefaultBaseURL
-	}
-	return base + "/v1/models"
-}
-
-func accountAPIURL(cfg Config, stored string) string {
-	if trusted := sanitizeAccountURL(cfg, stored); trusted != "" {
-		return trusted
-	}
-	if value := strings.TrimSpace(cfg.AccountAPIURL); value != "" {
-		return value
-	}
-	return DefaultAccountAPIURL
-}
-
-func urlParse(raw string) (*url.URL, error) {
-	return url.Parse(raw)
-}
-
-func originString(parsed *url.URL) string {
-	if parsed == nil || parsed.Scheme == "" || parsed.Host == "" {
-		return ""
-	}
-	return strings.ToLower(parsed.Scheme) + "://" + strings.ToLower(parsed.Host)
 }

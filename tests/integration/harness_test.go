@@ -23,8 +23,6 @@ const (
 	pluginID       = "cliproxyapi-opendesign-provider"
 	managementKey  = "test-mgmt"
 	clientKey      = "test-client"
-	pluginRoute    = "/v0/management/plugins/" + pluginID
-	resourceRoute  = "/v0/resource/plugins/" + pluginID
 	managementBase = "/v0/management"
 	authFilesRoute = "/v0/management/auth-files"
 	quotaFetchPath = "/v0/management/quota/fetch"
@@ -360,63 +358,6 @@ func (h *testHost) client(method, path string, body any) (int, []byte, http.Head
 	return h.do(method, path, body, map[string]string{
 		"Authorization": "Bearer " + clientKey,
 	}, 60*time.Second)
-}
-
-type accountInfo struct {
-	AuthIndex     string `json:"auth_index"`
-	Name          string `json:"name"`
-	ID            string `json:"id"`
-	Label         string `json:"label"`
-	Mode          string `json:"mode"`
-	ModeValid     bool   `json:"mode_valid"`
-	Provider      string `json:"provider"`
-	Disabled      bool   `json:"disabled"`
-	Status        string `json:"status"`
-	SignedIn      bool   `json:"signed_in"`
-	Email         string `json:"email"`
-	UserName      string `json:"user_name"`
-	WorkspaceID   string `json:"workspace_id"`
-	WorkspaceName string `json:"workspace_name"`
-	ModelCount    int    `json:"model_count"`
-	ModelRevision int64  `json:"model_revision"`
-}
-
-func (h *testHost) accounts() []accountInfo {
-	h.t.Helper()
-	var payload struct {
-		Accounts []accountInfo `json:"accounts"`
-	}
-	status := h.mgmtJSON(http.MethodGet, pluginRoute+"/accounts", nil, &payload)
-	if status != http.StatusOK {
-		h.t.Fatalf("list accounts status = %d", status)
-	}
-	return payload.Accounts
-}
-
-func (h *testHost) accountByName(name string) accountInfo {
-	h.t.Helper()
-	for _, account := range h.accounts() {
-		if account.Name == name {
-			return account
-		}
-	}
-	h.t.Fatalf("account %q not found; accounts=%+v", name, h.accounts())
-	return accountInfo{}
-}
-
-func (h *testHost) waitAccount(name string, timeout time.Duration, cond func(accountInfo) bool) accountInfo {
-	h.t.Helper()
-	var last accountInfo
-	h.waitFor(timeout, "account "+name, func() (bool, error) {
-		for _, account := range h.accounts() {
-			if account.Name == name {
-				last = account
-				return cond(account), nil
-			}
-		}
-		return false, nil
-	})
-	return last
 }
 
 func (h *testHost) authFiles() []map[string]any {

@@ -4,7 +4,7 @@
     {
       "id": "cliproxyapi-opendesign-provider",
       "name": "OpenDesign",
-      "description": "OpenDesign Cloud accounts for CLIProxyAPI: device sign-in, API key import, model discovery and quota display through built-in executors.",
+      "description": "OpenDesign Cloud accounts for CLIProxyAPI: device sign-in through CPA OAuth, model discovery and quota display through built-in executors.",
       "author": "fengwk",
       "repository": "https://github.com/fengwk/cliproxyapi-opendesign-provider",
       "license": "MIT",

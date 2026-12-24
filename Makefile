@@ -24,7 +24,7 @@ help:
 	@echo "cliproxyapi-opendesign-provider"
 	@echo ""
 	@echo "  make build        build the native plugin into $(DIST_DIR)/"
-	@echo "  make test         go vet, go test and the dependency-free UI tests"
+	@echo "  make test         go vet, gofmt check and go tests"
 	@echo "  make static       dependency-free delivery checks (static tests + packaging)"
 	@echo "  make race         go test -race"
 	@echo "  make integration  real-host tests (requires CPA_BINARY=/abs/path/cli-proxy-api)"
@@ -49,7 +49,6 @@ fmt-check:
 
 test: vet fmt-check
 	go test ./...
-	node --test internal/web/ui.test.cjs
 
 static:
 	go test ./tests/static/...

@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -26,17 +27,13 @@ type upstreamRequest struct {
 	Stream        bool
 }
 
-func (r upstreamRequest) bodyMap() map[string]any {
-	var out map[string]any
-	_ = json.Unmarshal(r.Body, &out)
-	return out
-}
-
 type modelGateway struct {
 	mu       sync.Mutex
 	server   *httptest.Server
 	models   []string
 	requests []upstreamRequest
+	// hideModalities makes the gateway omit what inputs a model accepts.
+	hideModalities atomic.Bool
 }
 
 func newModelGateway(t *testing.T) *modelGateway {
@@ -128,7 +125,12 @@ func (g *modelGateway) handle(w http.ResponseWriter, r *http.Request) {
 				"context_length":        128000,
 				"max_completion_tokens": 4096,
 				"input_modalities":      []string{"text", "image"},
+				"output_modalities":     []string{"text"},
 				"supports_reasoning":    i == 0,
+			}
+			if g.hideModalities.Load() {
+				delete(entry, "input_modalities")
+				delete(entry, "output_modalities")
 			}
 			data = append(data, entry)
 		}
@@ -152,83 +154,6 @@ func (g *modelGateway) handle(w http.ResponseWriter, r *http.Request) {
 			},
 			"usage": map[string]any{"prompt_tokens": 1, "completion_tokens": 1, "total_tokens": 2},
 		})
-	case r.Method == http.MethodPost && r.URL.Path == "/v1/responses":
-		item := map[string]any{
-			"id":     "msg_1",
-			"type":   "message",
-			"status": "completed",
-			"role":   "assistant",
-			"content": []any{
-				map[string]any{"type": "output_text", "text": mockReplyText, "annotations": []any{}},
-			},
-		}
-		response := map[string]any{
-			"id":         "resp_1",
-			"object":     "response",
-			"created_at": 1700000000,
-			"status":     "completed",
-			"model":      "od-model-a",
-			"output":     []any{item},
-			"usage":      map[string]any{"input_tokens": 1, "output_tokens": 1, "total_tokens": 2},
-		}
-		if !stream {
-			writeJSON(w, http.StatusOK, response)
-			return
-		}
-		w.Header().Set("Content-Type", "text/event-stream")
-		w.WriteHeader(http.StatusOK)
-		writeSSE(w, "response.created", map[string]any{
-			"type":     "response.created",
-			"response": map[string]any{"id": "resp_1", "object": "response", "status": "in_progress", "model": "od-model-a", "output": []any{}},
-		})
-		writeSSE(w, "response.output_item.done", map[string]any{
-			"type":         "response.output_item.done",
-			"output_index": 0,
-			"item":         item,
-		})
-		writeSSE(w, "response.completed", map[string]any{
-			"type":     "response.completed",
-			"response": response,
-		})
-	case r.Method == http.MethodPost && r.URL.Path == "/v1/messages":
-		if stream {
-			w.Header().Set("Content-Type", "text/event-stream")
-			w.WriteHeader(http.StatusOK)
-			writeSSE(w, "message_start", map[string]any{
-				"type": "message_start",
-				"message": map[string]any{
-					"id": "msg_1", "type": "message", "role": "assistant", "model": "od-model-a",
-					"content": []any{}, "stop_reason": nil, "stop_sequence": nil,
-					"usage": map[string]any{"input_tokens": 1, "output_tokens": 0},
-				},
-			})
-			writeSSE(w, "content_block_start", map[string]any{
-				"type": "content_block_start", "index": 0,
-				"content_block": map[string]any{"type": "text", "text": ""},
-			})
-			writeSSE(w, "content_block_delta", map[string]any{
-				"type": "content_block_delta", "index": 0,
-				"delta": map[string]any{"type": "text_delta", "text": mockReplyText},
-			})
-			writeSSE(w, "content_block_stop", map[string]any{"type": "content_block_stop", "index": 0})
-			writeSSE(w, "message_delta", map[string]any{
-				"type":  "message_delta",
-				"delta": map[string]any{"stop_reason": "end_turn", "stop_sequence": nil},
-				"usage": map[string]any{"output_tokens": 1},
-			})
-			writeSSE(w, "message_stop", map[string]any{"type": "message_stop"})
-			return
-		}
-		writeJSON(w, http.StatusOK, map[string]any{
-			"id":            "msg_1",
-			"type":          "message",
-			"role":          "assistant",
-			"model":         "od-model-a",
-			"content":       []any{map[string]any{"type": "text", "text": mockReplyText}},
-			"stop_reason":   "end_turn",
-			"stop_sequence": nil,
-			"usage":         map[string]any{"input_tokens": 1, "output_tokens": 1},
-		})
 	default:
 		http.Error(w, `{"error":"unexpected upstream path"}`, http.StatusNotFound)
 	}
@@ -240,11 +165,6 @@ func writeJSON(w http.ResponseWriter, status int, payload any) {
 	_ = json.NewEncoder(w).Encode(payload)
 }
 
-func writeSSE(w http.ResponseWriter, event string, payload any) {
-	raw, _ := json.Marshal(payload)
-	fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, raw)
-}
-
 type apiRequest struct {
 	Method        string
 	Path          string
@@ -253,18 +173,14 @@ type apiRequest struct {
 	Body          []byte
 }
 
-func (r apiRequest) bodyMap() map[string]any {
-	var out map[string]any
-	_ = json.Unmarshal(r.Body, &out)
-	return out
-}
-
 type accountAPI struct {
 	mu                sync.Mutex
 	server            *httptest.Server
 	requests          []apiRequest
-	events            []string
 	tokenStatuses     []string
+	tokenHTTPStatuses []int
+	deviceExpiry      time.Duration
+	devicePollSeconds int
 	tokenCalls        int
 	deviceCalls       int
 	completeCalls     int
@@ -288,15 +204,17 @@ type accountAPI struct {
 func newAccountAPI(t *testing.T) *accountAPI {
 	t.Helper()
 	a := &accountAPI{
-		workspacesStatus: http.StatusOK,
-		fundingStatus:    http.StatusOK,
-		snapshotStatus:   http.StatusNotFound,
-		runtimeKey:       "sk-amr-runtime-1",
-		controlKey:       "ck-control-1",
-		controlKeyID:     "ckid-1",
-		userID:           "user-1",
-		userEmail:        "user@example.com",
-		userName:         "User One",
+		deviceExpiry:      10 * time.Minute,
+		devicePollSeconds: 1,
+		workspacesStatus:  http.StatusOK,
+		fundingStatus:     http.StatusOK,
+		snapshotStatus:    http.StatusNotFound,
+		runtimeKey:        "sk-amr-runtime-1",
+		controlKey:        "ck-control-1",
+		controlKeyID:      "ckid-1",
+		userID:            "user-1",
+		userEmail:         "user@example.com",
+		userName:          "User One",
 	}
 	a.server = httptest.NewServer(http.HandlerFunc(a.handle))
 	t.Cleanup(a.server.Close)
@@ -321,6 +239,18 @@ func (a *accountAPI) setApproved(runtimeKey, controlKey, controlKeyID, userID, e
 func (a *accountAPI) setTokenStatuses(statuses ...string) {
 	a.mu.Lock()
 	a.tokenStatuses = append([]string(nil), statuses...)
+	a.mu.Unlock()
+}
+
+func (a *accountAPI) setTokenHTTPStatuses(statuses ...int) {
+	a.mu.Lock()
+	a.tokenHTTPStatuses = append([]int(nil), statuses...)
+	a.mu.Unlock()
+}
+
+func (a *accountAPI) setDeviceExpiry(d time.Duration) {
+	a.mu.Lock()
+	a.deviceExpiry = d
 	a.mu.Unlock()
 }
 
@@ -351,16 +281,22 @@ func (a *accountAPI) allRequests() []apiRequest {
 	return append([]apiRequest(nil), a.requests...)
 }
 
-func (a *accountAPI) eventList() []string {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	return append([]string(nil), a.events...)
-}
-
 func (a *accountAPI) counts() (device, token, complete, cancel, logout int) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	return a.deviceCalls, a.tokenCalls, a.completeCalls, a.cancelCalls, a.logoutCalls
+}
+
+func (a *accountAPI) confirmedAfterSave() bool {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return a.completeSawAuth
+}
+
+func (a *accountAPI) logoutKeys() []string {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return append([]string(nil), a.logoutAuth...)
 }
 
 func (a *accountAPI) sawAuthorizationContains(part string) bool {
@@ -390,20 +326,30 @@ func (a *accountAPI) handle(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodPost && path == "/api/v1/cli/device-authorizations":
 		a.mu.Lock()
 		a.deviceCalls++
-		a.events = append(a.events, "device")
+		a.mu.Unlock()
+		a.mu.Lock()
+		expiresAt := time.Now().Add(a.deviceExpiry).UTC().Format(time.RFC3339)
+		pollSeconds := a.devicePollSeconds
 		a.mu.Unlock()
 		writeJSON(w, http.StatusOK, map[string]any{
 			"deviceId":            "dev-1",
 			"userCode":            "ABCD-1234",
 			"deviceSecret":        "device-secret-1",
 			"activationUrl":       "https://open-design.ai/device?code=ABCD-1234",
-			"pollIntervalSeconds": 1,
+			"pollIntervalSeconds": pollSeconds,
 			"status":              "pending",
-			"expiresAt":           time.Now().Add(10 * time.Minute).UTC().Format(time.RFC3339),
+			"expiresAt":           expiresAt,
 		})
 	case r.Method == http.MethodPost && strings.HasPrefix(path, "/api/v1/cli/device-authorizations/") && strings.HasSuffix(path, "/token"):
 		a.mu.Lock()
 		a.tokenCalls++
+		if len(a.tokenHTTPStatuses) > 0 {
+			statusCode := a.tokenHTTPStatuses[0]
+			a.tokenHTTPStatuses = a.tokenHTTPStatuses[1:]
+			a.mu.Unlock()
+			writeJSON(w, statusCode, map[string]any{"error": "token status"})
+			return
+		}
 		status := "approved"
 		if len(a.tokenStatuses) > 0 {
 			status = a.tokenStatuses[0]
@@ -411,7 +357,6 @@ func (a *accountAPI) handle(w http.ResponseWriter, r *http.Request) {
 		} else if a.tokenCalls == 1 {
 			status = "pending"
 		}
-		a.events = append(a.events, "token:"+status)
 		payload := map[string]any{"status": status}
 		if status == "approved" {
 			payload = map[string]any{
@@ -433,8 +378,6 @@ func (a *accountAPI) handle(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, payload)
 	case r.Method == http.MethodPost && strings.HasSuffix(path, "/complete"):
 		a.mu.Lock()
-		a.completeCalls++
-		a.events = append(a.events, "complete")
 		hook := a.completeHook
 		a.mu.Unlock()
 		saw := false
@@ -443,19 +386,18 @@ func (a *accountAPI) handle(w http.ResponseWriter, r *http.Request) {
 		}
 		a.mu.Lock()
 		a.completeSawAuth = saw
+		a.completeCalls++
 		a.mu.Unlock()
 		writeJSON(w, http.StatusOK, map[string]any{})
 	case r.Method == http.MethodPost && strings.HasSuffix(path, "/cancel"):
 		a.mu.Lock()
 		a.cancelCalls++
-		a.events = append(a.events, "cancel")
 		a.mu.Unlock()
 		writeJSON(w, http.StatusOK, map[string]any{})
 	case r.Method == http.MethodPost && path == "/api/v1/cli/logout":
 		a.mu.Lock()
 		a.logoutCalls++
 		a.logoutAuth = append(a.logoutAuth, req.Authorization)
-		a.events = append(a.events, "logout")
 		a.mu.Unlock()
 		writeJSON(w, http.StatusOK, map[string]any{})
 	case r.Method == http.MethodGet && path == "/api/v1/workspaces":

@@ -70,7 +70,6 @@ func TestCITriggersAndJobs(t *testing.T) {
 		"go vet ./...",
 		"go test ./...",
 		"go test -race ./...",
-		"node --test internal/web/ui.test.cjs",
 		"bash scripts/test-package-plugin.sh",
 		"uses: ./.github/workflows/real-host.yml",
 		"cpa-tag: \"v8.1.37\"",
@@ -192,6 +191,25 @@ func TestMakefileTargets(t *testing.T) {
 	}
 }
 
+func TestNoPluginManagementSurface(t *testing.T) {
+	pluginSource := readFile(t, "internal", "plugin", "plugin.go")
+	for _, forbidden := range []string{"ManagementAPI", "management_api"} {
+		if strings.Contains(pluginSource, forbidden) {
+			t.Errorf("plugin.go still declares %q", forbidden)
+		}
+	}
+	for _, path := range []string{"internal/web", "internal/plugin/management.go"} {
+		if _, err := os.Stat(filepath.Join(repoRoot(t), path)); err == nil {
+			t.Errorf("removed management surface still exists: %s", path)
+		}
+	}
+	for _, path := range []string{"Makefile", ".github/workflows/ci.yml", ".github/workflows/release.yml"} {
+		if strings.Contains(readFile(t, path), "internal/web") {
+			t.Errorf("%s still references internal/web", path)
+		}
+	}
+}
+
 func TestConfigExampleContract(t *testing.T) {
 	raw := readFile(t, "config.example.yaml")
 	for _, needle := range []string{
@@ -210,28 +228,12 @@ func TestConfigExampleContract(t *testing.T) {
 	}
 }
 
-func TestReadmeCoversInstallAndInteractions(t *testing.T) {
+func TestReadmeCoversInstallAndSettings(t *testing.T) {
 	raw := readFile(t, "README.md")
 	for _, needle := range []string{
-		"v8.1.36",
-		"v8.1.37",
-		"registry.json",
-		"plugins:",
-		"store-sources",
-		"cliproxyapi-opendesign-provider",
-		"openai-compatible-opendesign",
-		"codex",
-		"claude",
-		"amr-link.open-design.ai",
-		"amr-api.open-design.ai",
-		"sk-amr-",
-		"quota/fetch",
-		"/responses/compact",
-		"websocket",
-		"cliproxyapi-concurrency-limit",
-		"controlKey",
-		"登录",
-		"配额",
+		"https://raw.githubusercontent.com/fengwk/cliproxyapi-opendesign-provider/main/registry.json",
+		"`base-url`",
+		"`account-api-url`",
 	} {
 		if !strings.Contains(raw, needle) {
 			t.Errorf("README.md is missing %q", needle)

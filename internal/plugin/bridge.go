@@ -18,7 +18,6 @@ type RawCaller func(method string, payload []byte) ([]byte, error)
 type HostError struct {
 	Method     string
 	Code       string
-	Message    string
 	Retryable  bool
 	HTTPStatus int
 }
@@ -58,14 +57,14 @@ func (b *Bridge) invoke(method string, request any, out any) error {
 	}
 	raw, errCall := b.call(method, payload)
 	if errCall != nil {
-		return &HostError{Method: method, Code: "host_call_failed", Message: "host callback failed"}
+		return &HostError{Method: method, Code: "host_call_failed"}
 	}
 	var env pluginabi.Envelope
 	if errUnmarshal := json.Unmarshal(raw, &env); errUnmarshal != nil {
 		return fmt.Errorf("decode %s response", method)
 	}
 	if !env.OK {
-		hostErr := &HostError{Method: method, Code: "host_call_failed", Message: "host callback failed"}
+		hostErr := &HostError{Method: method, Code: "host_call_failed"}
 		if env.Error != nil {
 			hostErr.Retryable = env.Error.Retryable
 			hostErr.HTTPStatus = env.Error.HTTPStatus
@@ -166,11 +165,4 @@ func (b *Bridge) AuthSave(name string, jsonBody json.RawMessage) error {
 		JSON json.RawMessage `json:"json"`
 	}{Name: name, JSON: jsonBody}
 	return b.invoke(pluginabi.MethodHostAuthSave, req, nil)
-}
-
-// AuthModels returns the models registered in CPA for each credential.
-func (b *Bridge) AuthModels() ([]pluginapi.HostAuthModels, error) {
-	var resp pluginapi.HostAuthModelsResponse
-	err := b.invoke(pluginabi.MethodHostAuthModels, pluginapi.HostAuthModelsRequest{}, &resp)
-	return resp.Credentials, err
 }

@@ -3,74 +3,64 @@ package plugin
 import (
 	"bytes"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginabi"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
+
+	"github.com/fengwk/cliproxyapi-opendesign-provider/internal/opendesign"
 )
 
-type rpcQuotaRequest struct {
-	pluginapi.QuotaFetchRequest
-	HostCallbackID string `json:"host_callback_id,omitempty"`
-}
+const maintenanceInterval = 10 * time.Second
 
-// Manager owns the immutable config snapshot, the account catalogs, the quota
-// cache, the login sessions and every RPC method. It is safe for concurrent use.
+// Manager dispatches CPA's plugin calls and owns the plugin's runtime state.
+// It is safe for concurrent use.
 type Manager struct {
 	bridge *Bridge
 	now    func() time.Time
 
-	mu  sync.RWMutex
-	cfg Config
+	cfgMu sync.RWMutex
+	cfg   Config
 
-	// importMu serializes account-file check-and-save mutations.
-	importMu sync.Mutex
+	// accountMu serializes the plugin's own changes to account files.
+	accountMu sync.Mutex
+	// legacyFound is set while account files still need a saved upgrade.
+	legacyFound atomic.Bool
 
 	catalogMu sync.Mutex
 	catalogs  map[string]*accountCatalog
 
-	quotaMu    sync.Mutex
-	quotaCache map[string]*quotaCacheEntry
+	loginMu          sync.Mutex
+	logins           map[string]*loginSession
+	loginSaveTimeout time.Duration
 
-	loginMu sync.Mutex
-	logins  map[string]*loginSession
-
-	tickMu   sync.Mutex
-	tickStop chan struct{}
-	tickWG   sync.WaitGroup
+	backgroundMu sync.Mutex
+	background   sync.WaitGroup
+	stop         chan struct{}
 }
 
 // NewManager returns a dispatcher whose host callbacks flow through bridge.
 func NewManager(bridge *Bridge) *Manager {
 	return &Manager{
-		bridge:     bridge,
-		now:        time.Now,
-		cfg:        defaultConfig(),
-		catalogs:   map[string]*accountCatalog{},
-		quotaCache: map[string]*quotaCacheEntry{},
-		logins:     map[string]*loginSession{},
+		bridge:           bridge,
+		now:              time.Now,
+		cfg:              defaultConfig(),
+		catalogs:         map[string]*accountCatalog{},
+		logins:           map[string]*loginSession{},
+		loginSaveTimeout: loginSaveTimeout,
 	}
 }
 
 func (m *Manager) config() Config {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
+	m.cfgMu.RLock()
+	defer m.cfgMu.RUnlock()
 	return m.cfg
 }
 
-func (m *Manager) setConfig(cfg Config) {
-	m.mu.Lock()
-	m.cfg = cfg
-	m.mu.Unlock()
-}
-
 func (m *Manager) log(level, message string, fields map[string]any) {
-	if m == nil || m.bridge == nil {
-		return
-	}
 	m.bridge.Log(level, message, fields)
 }
 
@@ -91,26 +81,11 @@ func (m *Manager) HandleCall(method string, request []byte) (resp []byte, err er
 		m.shutdown()
 		return okEnvelope(struct{}{})
 	case pluginabi.MethodAuthIdentifier:
-		return okEnvelope(map[string]any{
-			"identifier":           AuthIdentifier,
-			"credential_providers": []string{ProviderID, "codex", "claude"},
-		})
+		return m.handleAuthIdentifier()
 	case pluginabi.MethodAuthParse:
-		var req pluginapi.AuthParseRequest
-		if err := json.Unmarshal(request, &req); err != nil {
-			return mustEnvelope(errorResult("invalid_request", "malformed auth parse request", 0))
-		}
-		parsed, errParse := parseAuth(req, m.config())
-		if errParse != nil {
-			return mustEnvelope(errorResult("auth_failure", errParse.Error(), 0))
-		}
-		return okEnvelope(parsed)
+		return m.handleAuthParse(request)
 	case pluginabi.MethodAuthRefresh:
-		var req pluginapi.AuthRefreshRequest
-		if err := json.Unmarshal(request, &req); err != nil {
-			return mustEnvelope(errorResult("invalid_request", "malformed auth refresh request", 0))
-		}
-		return okEnvelope(refreshAuth(req))
+		return m.handleAuthRefresh()
 	case pluginabi.MethodAuthLoginStart:
 		return m.handleLoginStart(request)
 	case pluginabi.MethodAuthLoginPoll:
@@ -120,25 +95,13 @@ func (m *Manager) HandleCall(method string, request []byte) (resp []byte, err er
 	case pluginabi.MethodModelForAuth:
 		return m.handleModelsForAuth(request)
 	case pluginabi.MethodQuotaIdentifier:
-		return okEnvelope(map[string]string{"identifier": QuotaIdentifier})
+		return m.handleQuotaIdentifier()
 	case pluginabi.MethodQuotaDescribe:
-		return okEnvelope(quotaDescription())
+		return m.handleQuotaDescribe()
 	case pluginabi.MethodQuotaFetch:
-		var req rpcQuotaRequest
-		if err := json.Unmarshal(request, &req); err != nil {
-			return mustEnvelope(errorResult("invalid_request", "malformed quota fetch request", 0))
-		}
-		result, errQuota := m.fetchQuota(req)
-		if errQuota != nil {
-			return mustEnvelope(resultError(errQuota))
-		}
-		return okEnvelope(result)
+		return m.handleQuotaFetch(request)
 	case pluginabi.MethodQuotaReset:
-		return mustEnvelope(errorResult("unsupported", "OpenDesign quota reset is unsupported", http.StatusNotImplemented))
-	case pluginabi.MethodManagementRegister:
-		return okEnvelope(managementRegistration())
-	case pluginabi.MethodManagementHandle:
-		return m.handleManagement(request)
+		return m.handleQuotaReset()
 	default:
 		return mustEnvelope(errorResult("unknown_method", "unknown method: "+method, http.StatusBadRequest))
 	}
@@ -167,73 +130,83 @@ func (m *Manager) handleLifecycle(request []byte) ([]byte, error) {
 	return okEnvelope(reg)
 }
 
+// applyConfig installs cfg. A changed gateway makes every model list outdated.
 func (m *Manager) applyConfig(cfg Config) {
-	m.mu.Lock()
-	previous := m.cfg
+	m.cfgMu.Lock()
+	changed := m.cfg != cfg
 	m.cfg = cfg
-	m.mu.Unlock()
-	if previous != cfg {
-		m.quotaMu.Lock()
-		m.quotaCache = map[string]*quotaCacheEntry{}
-		m.quotaMu.Unlock()
-		m.catalogMu.Lock()
-		for _, entry := range m.catalogs {
-			entry.hasFetched = false
-			entry.models = nil
-			entry.digest = ""
-			entry.nextCheck = m.now()
-			entry.backoff = 0
-		}
-		m.catalogMu.Unlock()
+	m.cfgMu.Unlock()
+	if !changed {
+		return
+	}
+	m.catalogMu.Lock()
+	defer m.catalogMu.Unlock()
+	for _, catalog := range m.catalogs {
+		catalog.nextFetch = time.Time{}
 	}
 }
 
+// startMaintenance starts the background loop once; reconfigure calls it again.
 func (m *Manager) startMaintenance() {
-	m.tickMu.Lock()
-	if m.tickStop != nil {
-		m.tickMu.Unlock()
-		return
+	m.backgroundMu.Lock()
+	running := m.stop != nil
+	if !running {
+		m.stop = make(chan struct{})
 	}
-	stop := make(chan struct{})
-	m.tickStop = stop
-	m.tickWG.Add(1)
-	m.tickMu.Unlock()
-	go func() {
-		defer m.tickWG.Done()
-		ticker := time.NewTicker(catalogTicker)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-stop:
-				return
-			case <-ticker.C:
-				m.loginMu.Lock()
-				m.pruneLoginsLocked(m.now())
-				m.loginMu.Unlock()
-				m.tickCatalogs()
-			}
+	m.backgroundMu.Unlock()
+	if !running {
+		m.goBackground(m.maintain)
+	}
+}
+
+func (m *Manager) maintain(stop <-chan struct{}) {
+	ticker := time.NewTicker(maintenanceInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case <-ticker.C:
+			m.upgradeLegacyFiles()
+			m.refreshDueCatalogs()
 		}
+	}
+}
+
+// goBackground runs task until it returns; shutdown closes stop and waits, so
+// no plugin code is running when CPA unloads the library.
+func (m *Manager) goBackground(task func(stop <-chan struct{})) {
+	m.backgroundMu.Lock()
+	defer m.backgroundMu.Unlock()
+	stop := m.stop
+	m.background.Add(1)
+	go func() {
+		defer m.background.Done()
+		task(stop)
 	}()
 }
 
 func (m *Manager) shutdown() {
-	m.tickMu.Lock()
-	stop := m.tickStop
-	m.tickStop = nil
-	m.tickMu.Unlock()
-	if stop == nil {
-		return
+	m.backgroundMu.Lock()
+	stop := m.stop
+	m.stop = nil
+	m.backgroundMu.Unlock()
+	if stop != nil {
+		close(stop)
 	}
-	close(stop)
-	m.tickWG.Wait()
+	m.background.Wait()
+}
+
+func (m *Manager) httpDoer(callbackID string, timeout time.Duration) opendesign.Doer {
+	return func(method, targetURL string, headers http.Header, body []byte) (int, []byte, error) {
+		resp, err := m.doHTTP(callbackID, method, targetURL, headers, body, timeout)
+		return resp.StatusCode, resp.Body, err
+	}
 }
 
 // doHTTP performs one bounded host HTTP request through host.http.do. The host
 // callback applies CPA's transport policy; a timer cancels a stuck operation.
 func (m *Manager) doHTTP(callbackID, method, targetURL string, headers http.Header, body []byte, timeout time.Duration) (pluginapi.HTTPResponse, error) {
-	if m == nil || m.bridge == nil {
-		return pluginapi.HTTPResponse{}, fmt.Errorf("host bridge is unavailable")
-	}
 	operationID, errOpen := m.bridge.OperationOpen(callbackID)
 	if errOpen != nil {
 		return pluginapi.HTTPResponse{}, errOpen

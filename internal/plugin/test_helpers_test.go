@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginabi"
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
@@ -25,7 +26,6 @@ type fakeHost struct {
 	saves   []savedAuthFile
 	saveErr error
 	calls   []string
-	models  []pluginapi.HostAuthModels
 }
 
 func newFakeHost() *fakeHost {
@@ -67,6 +67,12 @@ func (f *fakeHost) lastSave() (savedAuthFile, bool) {
 		return savedAuthFile{}, false
 	}
 	return f.saves[len(f.saves)-1], true
+}
+
+func (f *fakeHost) setSaveError(err error) {
+	f.mu.Lock()
+	f.saveErr = err
+	f.mu.Unlock()
 }
 
 func okResult(value any) ([]byte, error) {
@@ -175,11 +181,6 @@ func (f *fakeHost) handle(method string, payload []byte) ([]byte, error) {
 			f.raws[index] = append([]byte(nil), req.JSON...)
 		}
 		return okResult(pluginapi.HostAuthSaveResponse{Name: req.Name, Path: "/auth/" + req.Name})
-	case pluginabi.MethodHostAuthModels:
-		f.mu.Lock()
-		models := append([]pluginapi.HostAuthModels(nil), f.models...)
-		f.mu.Unlock()
-		return okResult(pluginapi.HostAuthModelsResponse{Credentials: models})
 	case pluginabi.MethodHostLog:
 		f.record("log")
 		return okResult(map[string]any{})
@@ -195,9 +196,7 @@ func (f *fakeHost) rawCaller() RawCaller {
 }
 
 func newTestManager(f *fakeHost) *Manager {
-	m := NewManager(NewBridge(f.rawCaller()))
-	m.setConfig(Config{BaseURL: "https://amr-link.open-design.ai", AccountAPIURL: "https://amr-api.open-design.ai"})
-	return m
+	return NewManager(NewBridge(f.rawCaller()))
 }
 
 func jsonResponse(status int, payload any) pluginapi.HTTPResponse {
@@ -228,4 +227,25 @@ func decodeTestEnvelope(t *testing.T, raw []byte) (ok bool, result json.RawMessa
 		errCode = env.Error.Code
 	}
 	return env.OK, env.Result, errCode
+}
+
+type testClock struct {
+	mu  sync.Mutex
+	now time.Time
+}
+
+func newTestClock() *testClock {
+	return &testClock{now: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)}
+}
+
+func (c *testClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.now
+}
+
+func (c *testClock) Advance(d time.Duration) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.now = c.now.Add(d)
 }
