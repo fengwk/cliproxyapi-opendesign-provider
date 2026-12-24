@@ -37,7 +37,7 @@ func TestParseClaimsAndRebuildsAccountData(t *testing.T) {
 	if !auth.Disabled || auth.Label != "Work" || auth.Prefix != "od/" {
 		t.Fatalf("auth preserved fields = %+v", auth)
 	}
-	if auth.Attributes["base_url"] != "https://example.test/v1" || auth.Attributes["compat_name"] != "opendesign" || auth.Attributes["provider_key"] != ProviderType {
+	if auth.Attributes["base_url"] != "https://example.test/v1" || auth.Attributes["compat_name"] != "" {
 		t.Fatalf("auth attributes = %+v", auth.Attributes)
 	}
 	if _, hasMode := auth.Metadata["mode"]; hasMode {

@@ -8,8 +8,9 @@ import (
 
 func TestUpgradeRewritesOnlyLegacyOpenDesignFiles(t *testing.T) {
 	const rest = `"api_key":"sk-amr-key","control_key":"ck","label":"Work","priority":3,"disabled":true,"unknown":{"keep":[1]}`
-	const current = `{"type":"openai-compatible-opendesign","oauth_provider":"opendesign",` + rest + `}`
+	const current = `{"type":"opendesign","oauth_provider":"opendesign",` + rest + `}`
 	for name, raw := range map[string]string{
+		"v0.1.3":         `{"type":"openai-compatible-opendesign","oauth_provider":"opendesign",` + rest + `}`,
 		"original type":  `{"type":"opendesign",` + rest + `}`,
 		"chat mode":      `{"type":"openai-compatible-opendesign","oauth_provider":"opendesign","mode":"chat",` + rest + `}`,
 		"responses mode": `{"type":"codex","oauth_provider":"opendesign","mode":"responses",` + rest + `}`,

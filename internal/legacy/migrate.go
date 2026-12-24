@@ -1,5 +1,5 @@
 // Package legacy upgrades account files written by plugin releases up to
-// v0.1.2, which stored a protocol mode and could be typed "codex" or "claude".
+// v0.1.3, including the old compatibility provider and protocol modes.
 // Delete it together with plugin/migrate.go once those files are gone.
 package legacy
 

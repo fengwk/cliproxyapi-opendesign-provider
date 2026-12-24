@@ -246,7 +246,7 @@ func TestLegacyAccountsMigrateOnStartupAndSurviveRestart(t *testing.T) {
 	api := newAccountAPI(t)
 	h := startTestHost(t, hostOptions{
 		authFiles: map[string][]byte{
-			"opendesign-chat.json": []byte(`{"type":"opendesign","mode":"chat","api_key":"sk-amr-chat-key","prefix":"chat","label":"Chat","priority":2}`),
+			"opendesign-chat.json": []byte(`{"type":"openai-compatible-opendesign","oauth_provider":"opendesign","api_key":"sk-amr-chat-key","prefix":"chat","label":"Chat","priority":2}`),
 			"opendesign-resp.json": []byte(`{"type":"codex","oauth_provider":"opendesign","mode":"responses","api_key":"sk-amr-resp-key","prefix":"resp","note":"keep"}`),
 			"opendesign-msg.json":  []byte(`{"type":"claude","oauth_provider":"opendesign","mode":"messages","api_key":"sk-amr-msg-key","control_key":"ck-msg","prefix":"msg","priority":3}`),
 		},
@@ -330,7 +330,7 @@ func TestLegacyAccountsMigrateOnStartupAndSurviveRestart(t *testing.T) {
 		}
 	}
 	for _, file := range h.authFiles() {
-		if file["provider"] != accountfile.ProviderType || file["type"] != accountfile.ProviderType {
+		if file["provider"] != "opendesign" || file["type"] != "opendesign" {
 			t.Fatalf("migrated account is listed as %v/%v", file["type"], file["provider"])
 		}
 	}
@@ -374,7 +374,7 @@ func TestAccountSurvivesUseRestartAndHostRewrite(t *testing.T) {
 		if err != nil {
 			return false, nil
 		}
-		return strings.Contains(string(raw), `"type":"openai-compatible-opendesign"`) &&
+		return strings.Contains(string(raw), `"type":"opendesign"`) &&
 			strings.Contains(string(raw), `"oauth_provider":"opendesign"`), nil
 	})
 	info, errStat := os.Stat(authPath)

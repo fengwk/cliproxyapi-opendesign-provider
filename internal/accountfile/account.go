@@ -14,9 +14,9 @@ import (
 )
 
 const (
-	ProviderType  = "openai-compatible-opendesign"
-	OAuthProvider = "opendesign"
-	compatName    = "opendesign"
+	ProviderType       = "opendesign"
+	OAuthProvider      = ProviderType
+	LegacyProviderType = "openai-compatible-opendesign"
 
 	authFileSuffix = ".json"
 	maxKeyLength   = 4096
@@ -116,7 +116,7 @@ func rawBool(fields map[string]json.RawMessage, key string) bool {
 
 func rawOurs(fields map[string]json.RawMessage) bool {
 	kind := strings.ToLower(strings.TrimSpace(rawString(fields, fieldType)))
-	if kind == OAuthProvider || kind == ProviderType {
+	if kind == ProviderType || kind == LegacyProviderType {
 		return true
 	}
 	return strings.EqualFold(strings.TrimSpace(rawString(fields, fieldOAuthProvider)), OAuthProvider)
@@ -232,12 +232,12 @@ func (r Record) fieldNames() []string {
 }
 
 func (r Record) attributes(baseURL string) map[string]string {
+	// Setting compat_name makes CPA prefix the executor key with openai-compatible-,
+	// so it no longer matches the opendesign provider. base_url is sufficient.
 	attrs := map[string]string{
 		fieldAPIKey:        r.APIKey(),
 		"auth_kind":        authKindAPIKey,
 		"base_url":         baseURL,
-		"compat_name":      compatName,
-		"provider_key":     ProviderType,
 		fieldOAuthProvider: OAuthProvider,
 	}
 	if id := r.WorkspaceID(); id != "" {

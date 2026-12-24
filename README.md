@@ -41,10 +41,10 @@ plugins:
 
 地址必须使用 `https`，只有本机地址可以使用 `http`。完整示例见 [config.example.yaml](config.example.yaml)。
 
-## 从 v0.1.2 及更早版本升级
+## 从 v0.1.3 及更早版本升级
 
 - **如果曾在 CPA 中刷新过被识别为 `codex` 或 `claude` 的 OpenDesign 账号配额，请在 OpenDesign 撤销相应 Key，升级后重新登录。** 旧版面板可能已将模型 Key 发给对应厂商。自动迁移不会撤销旧 Key。
-- 不再区分 Chat、Responses、Messages 模式。旧账号自动迁移为 `openai-compatible-opendesign`。如果使用 `cliproxyapi-concurrency-limit`，请把 OpenDesign 的 provider 限制配置到这个新名称下。
+- 不再区分 Chat、Responses、Messages 模式。旧账号自动迁移为 `opendesign`。如果使用 `cliproxyapi-concurrency-limit`，请将 `providers` 中的 `openai-compatible-opendesign` 改为 `opendesign`。
 - 插件不再有自己的页面，批量导入 API Key、手动刷新模型和页面内退出登录也随之移除。
 
 ## 兼容性

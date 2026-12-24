@@ -17,7 +17,7 @@ import (
 func (m *Manager) handleAuthIdentifier() ([]byte, error) {
 	return okEnvelope(map[string]any{
 		"identifier":           AuthIdentifier,
-		"credential_providers": []string{ProviderID},
+		"credential_providers": []string{ProviderID, accountfile.LegacyProviderType},
 		"entries": []map[string]string{
 			{"identifier": AuthIdentifier, "name": PluginName},
 		},
