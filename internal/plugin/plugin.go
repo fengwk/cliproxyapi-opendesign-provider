@@ -32,7 +32,7 @@ const (
 )
 
 // Version is overridden at build time through -ldflags.
-var Version = "0.1.3"
+var Version = "0.1.4"
 
 const minimumHostSchema uint32 = 6
 
