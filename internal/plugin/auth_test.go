@@ -33,7 +33,7 @@ func TestAuthParseLoadsEveryOpenDesignFileAsChat(t *testing.T) {
 		if code != "" || !out.Handled || auth.Provider != ProviderID || auth.ID != "account.json" || !auth.Disabled || auth.Prefix != "od" {
 			t.Fatalf("%s\nparsed as %+v code=%q", raw, auth, code)
 		}
-		if auth.Attributes["base_url"] != DefaultBaseURL+"/v1" || auth.Attributes["api_key"] != "sk-amr-key" || auth.Attributes["auth_kind"] != "apikey" {
+		if auth.Attributes["base_url"] != DefaultBaseURL+"/v1" || auth.Attributes["api_key"] != "sk-amr-key" || auth.Attributes["auth_kind"] != "oauth" {
 			t.Fatalf("attributes = %v", auth.Attributes)
 		}
 		// CPA shows metadata in its API; keys must stay out of it.
@@ -84,5 +84,12 @@ func TestLegacyFilesAreSavedAndRetried(t *testing.T) {
 	_ = json.Unmarshal(saves[0].JSON, &fields)
 	if fields["type"] != ProviderID || fields["mode"] != nil || fields["note"] != "keep" {
 		t.Fatalf("saved file = %s", saves[0].JSON)
+	}
+}
+
+func TestKeyOnlyAccountIsNotOAuth(t *testing.T) {
+	out, code := parseFile(t, newTestManager(newFakeHost()), ProviderID, `{"type":"opendesign","oauth_provider":"opendesign","api_key":"sk-amr-test"}`)
+	if code != "" || !out.Handled || out.Auth.Attributes["auth_kind"] != "apikey" {
+		t.Fatal("expected a key-only credential")
 	}
 }

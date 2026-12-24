@@ -240,6 +240,10 @@ func (r Record) attributes(baseURL string) map[string]string {
 		"base_url":         baseURL,
 		fieldOAuthProvider: OAuthProvider,
 	}
+	// CPA applies OAuth model aliases only to signed-in credentials.
+	if r.ControlKey() != "" {
+		attrs["auth_kind"] = "oauth"
+	}
 	if id := r.WorkspaceID(); id != "" {
 		attrs["header:X-Vela-Workspace-Id"] = id
 	}

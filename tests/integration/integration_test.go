@@ -869,3 +869,43 @@ func TestV0NativeLoginAliasStillWorks(t *testing.T) {
 		t.Fatalf("v0 login did not persist file: %v", err)
 	}
 }
+
+func TestSignedInModelAliasThroughResponses(t *testing.T) {
+	const source = "deepseek-v4.1-flash-eco-1214"
+	const alias = "deepseek-flash"
+	gw := newModelGateway(t)
+	gw.setModels(source)
+	api := newAccountAPI(t)
+	api.setTokenStatuses("approved")
+	h := startTestHost(t, hostOptions{
+		modelGW:    gw,
+		accountAPI: api,
+		oauthConfig: fmt.Sprintf(`
+  model-alias:
+    opendesign:
+      - name: %q
+        alias: %q
+        fork: false`, source, alias),
+	})
+	waitOAuthCompleted(t, h, startOAuthLogin(t, h, false).State, 20*time.Second)
+	waitHostLoginCompletion(t, api, 1)
+	for _, phase := range []string{"after login", "after restart"} {
+		if phase == "after restart" {
+			h.restart()
+		}
+		gw.resetRequests()
+		h.waitFor(10*time.Second, "OpenDesign catalog "+phase, func() (bool, error) { return len(h.models()) > 0, nil })
+		ids := h.models()
+		if !slices.Contains(ids, alias) || slices.Contains(ids, source) {
+			t.Errorf("catalog = %v, want alias only", ids)
+		}
+		status, body, _ := h.client(http.MethodPost, "/v1/responses", responsesPayload(alias, false))
+		if status != http.StatusOK {
+			t.Fatalf("status=%d body=%s", status, body)
+		}
+		posts := gw.postRequests()
+		if len(posts) != 1 || decodeJSONMap(t, posts[0].Body)["model"] != source {
+			t.Fatalf("expected one upstream request for %s", source)
+		}
+	}
+}

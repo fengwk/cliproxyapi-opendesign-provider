@@ -26,7 +26,7 @@ const (
 	managementBase = "/v0/management"
 	authFilesRoute = "/v0/management/auth-files"
 	quotaFetchPath = "/v0/management/quota/fetch"
-	pluginVersion  = "0.1.4"
+	pluginVersion  = "0.1.5"
 )
 
 var (
@@ -105,9 +105,10 @@ type testHost struct {
 }
 
 type hostOptions struct {
-	authFiles  map[string][]byte
-	modelGW    *modelGateway
-	accountAPI *accountAPI
+	oauthConfig string
+	authFiles   map[string][]byte
+	modelGW     *modelGateway
+	accountAPI  *accountAPI
 }
 
 func startTestHost(t *testing.T, opts hostOptions) *testHost {
@@ -161,7 +162,7 @@ access:
   api-keys:
     - %q
 oauth:
-  auth-dir: %q
+  auth-dir: %q%s
 plugins:
   enabled: true
   dir: %q
@@ -170,7 +171,7 @@ plugins:
       enabled: true
       base-url: %q
       account-api-url: %q
-`, h.port, managementKey, clientKey, h.authDir, h.pluginsDir, pluginID, opts.modelGW.URL(), opts.accountAPI.URL())
+`, h.port, managementKey, clientKey, h.authDir, opts.oauthConfig, h.pluginsDir, pluginID, opts.modelGW.URL(), opts.accountAPI.URL())
 	if err := os.WriteFile(h.configPath, []byte(config), 0o600); err != nil {
 		t.Fatalf("write config: %v", err)
 	}
