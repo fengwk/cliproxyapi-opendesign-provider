@@ -1,4 +1,4 @@
-// Package plugin implements the fengwk-cliproxyapi-opendesign-provider native
+// Package plugin implements the cliproxyapi-opendesign-provider native
 // plugin. It registers OpenDesign Cloud accounts with CLIProxyAPI and never
 // forwards model traffic itself: CPA's built-in executors handle inference.
 package plugin
@@ -14,7 +14,7 @@ import (
 
 const (
 	// PluginID is the host-local plugin identifier and resource route prefix.
-	PluginID = "fengwk-cliproxyapi-opendesign-provider"
+	PluginID = "cliproxyapi-opendesign-provider"
 	// PluginName is the human-readable name shown by the host store and menu.
 	PluginName = "OpenDesign"
 	// ProviderID is the OpenAI-compatible provider key used by chat-mode accounts.
@@ -24,7 +24,7 @@ const (
 	// QuotaIdentifier is the quota provider identifier.
 	QuotaIdentifier = "opendesign"
 	// GitHubRepository is the project repository reported in plugin metadata.
-	GitHubRepository = "https://github.com/fengwk/fengwk-cliproxyapi-opendesign-provider"
+	GitHubRepository = "https://github.com/fengwk/cliproxyapi-opendesign-provider"
 	// DefaultBaseURL is the default OpenDesign model gateway origin.
 	DefaultBaseURL = "https://amr-link.open-design.ai"
 	// DefaultAccountAPIURL is the default OpenDesign account API origin.

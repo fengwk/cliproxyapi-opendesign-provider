@@ -1,11 +1,11 @@
-# fengwk-cliproxyapi-opendesign-provider
+# cliproxyapi-opendesign-provider
 
 CLIProxyAPI（CPA）的 **OpenDesign Cloud** 原生插件。它是一个薄插件：只声明
 `auth_provider`、`model_provider`、`quota_provider`、`management_api` 四项能力，
 **不注册执行器、不参与调度、不拦截请求、不读取请求体**。模型流量全部由 CPA
 内置的 `openai-compatible-opendesign`、`codex`、`claude` 执行器处理。
 
-- 插件 ID / 模块名 / 仓库：`fengwk-cliproxyapi-opendesign-provider`
+- 插件 ID / 模块名 / 仓库：`cliproxyapi-opendesign-provider`
 - 显示名称：OpenDesign；作者：fengwk；许可：MIT
 - Go SDK 固定：`github.com/router-for-me/CLIProxyAPI/v8 v8.1.36`
 - 真实宿主集成测试在 CLIProxyAPI `v8.1.37` 上通过（见 `tests/integration`）
@@ -79,9 +79,9 @@ plugins:
   enabled: true
   dir: "plugins"
   store-sources:
-    - "https://raw.githubusercontent.com/fengwk/fengwk-cliproxyapi-opendesign-provider/main/registry.json"
+    - "https://raw.githubusercontent.com/fengwk/cliproxyapi-opendesign-provider/main/registry.json"
   configs:
-    fengwk-cliproxyapi-opendesign-provider:
+    cliproxyapi-opendesign-provider:
       enabled: true
       base-url: "https://amr-link.open-design.ai"
       account-api-url: "https://amr-api.open-design.ai"
@@ -91,7 +91,7 @@ plugins:
 
 ```bash
 make build
-# 将 dist/<goos>/<goarch>/fengwk-cliproxyapi-opendesign-provider.so（macOS 为 .dylib）
+# 将 dist/<goos>/<goarch>/cliproxyapi-opendesign-provider.so（macOS 为 .dylib）
 # 复制到 <cpa>/plugins/<goos>/<goarch>/
 ```
 
@@ -99,7 +99,7 @@ make build
 
 ### 配置项
 
-`plugins.configs.fengwk-cliproxyapi-opendesign-provider`：
+`plugins.configs.cliproxyapi-opendesign-provider`：
 
 | 配置项 | 默认值 | 说明 |
 | --- | --- | --- |
@@ -147,7 +147,7 @@ curl -H "Authorization: Bearer $CPA_MANAGEMENT_KEY" \
 
 ### 管理页面登录
 
-打开 `/v0/resource/plugins/fengwk-cliproxyapi-opendesign-provider/ui`（CPA 管理面板菜单
+打开 `/v0/resource/plugins/cliproxyapi-opendesign-provider/ui`（CPA 管理面板菜单
 **OpenDesign**），输入 CPA 管理密钥连接后：
 
 - 选择模式并点击“开始登录”，页面显示**验证码**与**激活地址**；
@@ -196,7 +196,7 @@ curl -H "Authorization: Bearer $CPA_MANAGEMENT_KEY" \
 
 ## 管理页面与接口
 
-- 资源页面（公开、无密钥）：`/v0/resource/plugins/fengwk-cliproxyapi-opendesign-provider/ui`，
+- 资源页面（公开、无密钥）：`/v0/resource/plugins/cliproxyapi-opendesign-provider/ui`，
   菜单名 **OpenDesign**。页面为中文、无框架、无内联脚本/样式，符合严格 CSP
   （`default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self';
   frame-ancestors 'self'; base-uri 'none'; form-action 'none'`），所有数据都用
@@ -207,14 +207,14 @@ curl -H "Authorization: Bearer $CPA_MANAGEMENT_KEY" \
   配额条（5 小时 / 7 天剩余比例与重置时间）、余额、工作区；支持启用/停用、刷新模型、
   刷新配额、退出登录（调用 `POST /api/v1/cli/logout` 撤销 controlKey）、删除账号文件。
 - 所有管理接口（需 CPA 管理密钥）：
-  - `GET/PATCH /v0/management/plugins/fengwk-cliproxyapi-opendesign-provider/accounts`
-  - `POST /v0/management/plugins/fengwk-cliproxyapi-opendesign-provider/keys`
-  - `POST /v0/management/plugins/fengwk-cliproxyapi-opendesign-provider/accounts/login`
-  - `GET /v0/management/plugins/fengwk-cliproxyapi-opendesign-provider/accounts/login/status?id=...`
-  - `POST /v0/management/plugins/fengwk-cliproxyapi-opendesign-provider/accounts/login/cancel`
-  - `POST /v0/management/plugins/fengwk-cliproxyapi-opendesign-provider/accounts/refresh-models`
-  - `POST /v0/management/plugins/fengwk-cliproxyapi-opendesign-provider/accounts/signout`
-  - `POST /v0/management/plugins/fengwk-cliproxyapi-opendesign-provider/accounts/quota`
+  - `GET/PATCH /v0/management/plugins/cliproxyapi-opendesign-provider/accounts`
+  - `POST /v0/management/plugins/cliproxyapi-opendesign-provider/keys`
+  - `POST /v0/management/plugins/cliproxyapi-opendesign-provider/accounts/login`
+  - `GET /v0/management/plugins/cliproxyapi-opendesign-provider/accounts/login/status?id=...`
+  - `POST /v0/management/plugins/cliproxyapi-opendesign-provider/accounts/login/cancel`
+  - `POST /v0/management/plugins/cliproxyapi-opendesign-provider/accounts/refresh-models`
+  - `POST /v0/management/plugins/cliproxyapi-opendesign-provider/accounts/signout`
+  - `POST /v0/management/plugins/cliproxyapi-opendesign-provider/accounts/quota`
 - **安全边界**：只有静态页面资源是公开的；`api_key`、`control_key` 永不出现在页面 JSON、
   管理接口响应、错误消息或日志中，也不会出现在 CPA `GET /v0/management/auth-files`
   的列表响应中。CPA 重写后的 auth 文件仍以 `0600` 权限保存密钥。

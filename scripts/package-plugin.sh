@@ -3,7 +3,7 @@
 #
 #   package-plugin.sh <version> <goos> <goarch> <outdir> [repo-root]
 #
-# Produces <outdir>/fengwk-cliproxyapi-opendesign-provider_<version>_<goos>_<goarch>.zip
+# Produces <outdir>/cliproxyapi-opendesign-provider_<version>_<goos>_<goarch>.zip
 # plus a matching .zip.sha256 file. The archive layout mirrors what the host
 # installer expects: the single dynamic library at the archive root, named with
 # the plugin id, together with LICENSE, README.md and the build metadata
@@ -26,7 +26,7 @@ if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-+][0-9A-Za-z.+-]+)?$ ]]; then
 	exit 1
 fi
 
-plugin_id="fengwk-cliproxyapi-opendesign-provider"
+plugin_id="cliproxyapi-opendesign-provider"
 
 case "$goos" in
 linux) ext="so" ;;

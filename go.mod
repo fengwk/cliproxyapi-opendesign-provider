@@ -1,4 +1,4 @@
-module github.com/fengwk/fengwk-cliproxyapi-opendesign-provider
+module github.com/fengwk/cliproxyapi-opendesign-provider
 
 go 1.26.10
 

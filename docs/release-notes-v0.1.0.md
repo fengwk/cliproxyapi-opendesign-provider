@@ -1,6 +1,6 @@
 # v0.1.0
 
-首个公开版本：`fengwk-cliproxyapi-opendesign-provider`（显示名称 **OpenDesign**）——
+首个公开版本：`cliproxyapi-opendesign-provider`（显示名称 **OpenDesign**）——
 CLIProxyAPI 的薄型 OpenDesign Cloud 插件，只声明 `auth_provider`、`model_provider`、
 `quota_provider`、`management_api`，模型流量由 CPA 内置执行器处理。
 

@@ -1,4 +1,4 @@
-// Command fengwk-cliproxyapi-opendesign-provider builds the CLIProxyAPI native plugin
+// Command cliproxyapi-opendesign-provider builds the CLIProxyAPI native plugin
 // shared library enforcing per-authenticator in-flight concurrency limits.
 // This file is CGO glue only: every RPC method is forwarded into
 // internal/plugin.
@@ -66,7 +66,7 @@ import (
 
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginabi"
 
-	"github.com/fengwk/fengwk-cliproxyapi-opendesign-provider/internal/plugin"
+	"github.com/fengwk/cliproxyapi-opendesign-provider/internal/plugin"
 )
 
 func main() {}

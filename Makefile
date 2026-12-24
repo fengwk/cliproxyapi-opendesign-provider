@@ -1,6 +1,6 @@
 SHELL := /bin/bash
 
-PLUGIN_ID := fengwk-cliproxyapi-opendesign-provider
+PLUGIN_ID := cliproxyapi-opendesign-provider
 GOOS ?= $(shell bash -c 'go env GOOS')
 GOARCH ?= $(shell bash -c 'go env GOARCH')
 VERSION ?= $(shell bash scripts/plugin-version.sh)
@@ -15,13 +15,13 @@ endif
 
 DIST_DIR := dist/$(GOOS)/$(GOARCH)
 LIB := $(DIST_DIR)/$(PLUGIN_ID).$(LIB_EXT)
-VERSION_VAR := github.com/fengwk/fengwk-cliproxyapi-opendesign-provider/internal/plugin.Version
+VERSION_VAR := github.com/fengwk/cliproxyapi-opendesign-provider/internal/plugin.Version
 LDFLAGS := -s -w -X $(VERSION_VAR)=$(VERSION)
 
 .PHONY: help build test static vet fmt-check race integration package clean
 
 help:
-	@echo "fengwk-cliproxyapi-opendesign-provider"
+	@echo "cliproxyapi-opendesign-provider"
 	@echo ""
 	@echo "  make build        build the native plugin into $(DIST_DIR)/"
 	@echo "  make test         go vet, go test and the dependency-free UI tests"

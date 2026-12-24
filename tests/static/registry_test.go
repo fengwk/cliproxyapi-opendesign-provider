@@ -25,10 +25,10 @@ type registryDoc struct {
 }
 
 const (
-	wantPluginID       = "fengwk-cliproxyapi-opendesign-provider"
+	wantPluginID       = "cliproxyapi-opendesign-provider"
 	wantPluginName     = "OpenDesign"
-	wantRepositoryURL  = "https://github.com/fengwk/fengwk-cliproxyapi-opendesign-provider"
-	wantModulePath     = "github.com/fengwk/fengwk-cliproxyapi-opendesign-provider"
+	wantRepositoryURL  = "https://github.com/fengwk/cliproxyapi-opendesign-provider"
+	wantModulePath     = "github.com/fengwk/cliproxyapi-opendesign-provider"
 	wantInstallType    = "github-release"
 	wantRegistrySchema = 1
 )

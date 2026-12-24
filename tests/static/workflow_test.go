@@ -154,8 +154,8 @@ func TestIntegrationGateIsNotSilentSkip(t *testing.T) {
 func TestMakefileTargets(t *testing.T) {
 	raw := readFile(t, "Makefile")
 	for _, needle := range []string{
-		"PLUGIN_ID := fengwk-cliproxyapi-opendesign-provider",
-		"github.com/fengwk/fengwk-cliproxyapi-opendesign-provider/internal/plugin.Version",
+		"PLUGIN_ID := cliproxyapi-opendesign-provider",
+		"github.com/fengwk/cliproxyapi-opendesign-provider/internal/plugin.Version",
 		"-buildmode=c-shared",
 		"vet:",
 		"test: vet",
@@ -176,8 +176,8 @@ func TestMakefileTargets(t *testing.T) {
 func TestConfigExampleContract(t *testing.T) {
 	raw := readFile(t, "config.example.yaml")
 	for _, needle := range []string{
-		"fengwk-cliproxyapi-opendesign-provider:",
-		"https://raw.githubusercontent.com/fengwk/fengwk-cliproxyapi-opendesign-provider/main/registry.json",
+		"cliproxyapi-opendesign-provider:",
+		"https://raw.githubusercontent.com/fengwk/cliproxyapi-opendesign-provider/main/registry.json",
 		"store-sources:",
 		"base-url: \"https://amr-link.open-design.ai\"",
 		"account-api-url: \"https://amr-api.open-design.ai\"",
@@ -199,7 +199,7 @@ func TestReadmeCoversInstallAndInteractions(t *testing.T) {
 		"registry.json",
 		"plugins:",
 		"store-sources",
-		"fengwk-cliproxyapi-opendesign-provider",
+		"cliproxyapi-opendesign-provider",
 		"openai-compatible-opendesign",
 		"codex",
 		"claude",

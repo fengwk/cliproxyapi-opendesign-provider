@@ -12,7 +12,7 @@ import (
 
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
 
-	"github.com/fengwk/fengwk-cliproxyapi-opendesign-provider/internal/web"
+	"github.com/fengwk/cliproxyapi-opendesign-provider/internal/web"
 )
 
 const (

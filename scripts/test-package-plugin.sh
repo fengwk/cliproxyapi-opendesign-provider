@@ -19,7 +19,7 @@ trap 'rm -rf "$work"' EXIT
 repo="${work}/repo"
 mkdir -p "${repo}/dist/linux/amd64"
 cat >"${repo}/go.mod" <<'MAIN'
-module github.com/fengwk/fengwk-cliproxyapi-opendesign-provider
+module github.com/fengwk/cliproxyapi-opendesign-provider
 
 go 1.26.0
 
@@ -29,10 +29,10 @@ require (
 MAIN
 printf 'license text\n' >"${repo}/LICENSE"
 printf '# readme\n' >"${repo}/README.md"
-printf 'fake dynamic library\n' >"${repo}/dist/linux/amd64/fengwk-cliproxyapi-opendesign-provider.so"
+printf 'fake dynamic library\n' >"${repo}/dist/linux/amd64/cliproxyapi-opendesign-provider.so"
 
 version="0.1.0"
-archive="fengwk-cliproxyapi-opendesign-provider_${version}_linux_amd64.zip"
+archive="cliproxyapi-opendesign-provider_${version}_linux_amd64.zip"
 
 run_package_case() {
 	local description="$1" outdir_arg="$2" outdir_abs="$3"
@@ -55,7 +55,7 @@ run_package_case() {
 		reason="archive missing at ${out}"
 	else
 		local expected members
-		expected=$'LICENSE\nREADME.md\nfengwk-cliproxyapi-opendesign-provider.so\nmetadata.json'
+		expected=$'LICENSE\nREADME.md\ncliproxyapi-opendesign-provider.so\nmetadata.json'
 		members="$(unzip -Z1 "$out" | LC_ALL=C sort)"
 		if [[ "$members" != "$expected" ]]; then
 			ok=0
@@ -64,7 +64,7 @@ run_package_case() {
 	fi
 
 	if [[ "$ok" -eq 1 ]]; then
-		if [[ "$(unzip -p "$out" fengwk-cliproxyapi-opendesign-provider.so)" != 'fake dynamic library' ]]; then
+		if [[ "$(unzip -p "$out" cliproxyapi-opendesign-provider.so)" != 'fake dynamic library' ]]; then
 			ok=0
 			reason="dynamic library payload mismatch"
 		fi

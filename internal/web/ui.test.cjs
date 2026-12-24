@@ -22,10 +22,10 @@ const readAsset = (name) => fs.readFileSync(path.join(DIR, name), "utf8");
 
 test("deriveEndpoints keeps a reverse-proxy prefix and maps all routes", () => {
   const endpoints = ui.deriveEndpoints({
-    pathname: "/gateway/cpa/v0/resource/plugins/fengwk-cliproxyapi-opendesign-provider/ui"
+    pathname: "/gateway/cpa/v0/resource/plugins/cliproxyapi-opendesign-provider/ui"
   });
   assert.equal(endpoints.prefix, "/gateway/cpa");
-  const base = "/gateway/cpa/v0/management/plugins/fengwk-cliproxyapi-opendesign-provider";
+  const base = "/gateway/cpa/v0/management/plugins/cliproxyapi-opendesign-provider";
   assert.equal(endpoints.accountsUrl, base + "/accounts");
   assert.equal(endpoints.keysUrl, base + "/keys");
   assert.equal(endpoints.loginUrl, base + "/accounts/login");
@@ -39,11 +39,11 @@ test("deriveEndpoints keeps a reverse-proxy prefix and maps all routes", () => {
 });
 
 test("deriveEndpoints works at the origin root and unknown paths", () => {
-  const root = ui.deriveEndpoints({ pathname: "/v0/resource/plugins/fengwk-cliproxyapi-opendesign-provider/ui" });
+  const root = ui.deriveEndpoints({ pathname: "/v0/resource/plugins/cliproxyapi-opendesign-provider/ui" });
   assert.equal(root.prefix, "");
-  assert.equal(root.accountsUrl, "/v0/management/plugins/fengwk-cliproxyapi-opendesign-provider/accounts");
+  assert.equal(root.accountsUrl, "/v0/management/plugins/cliproxyapi-opendesign-provider/accounts");
   const fallback = ui.deriveEndpoints({ pathname: "/some/stub" });
-  assert.equal(fallback.accountsUrl, "/v0/management/plugins/fengwk-cliproxyapi-opendesign-provider/accounts");
+  assert.equal(fallback.accountsUrl, "/v0/management/plugins/cliproxyapi-opendesign-provider/accounts");
 });
 
 test("plaintext HTTP is only allowed on loopback", () => {
@@ -430,7 +430,7 @@ test("DOM flow: connect, accounts, quota, mode change, import, login and account
   const backend = scriptedBackend();
   const doc = makeDoc();
   const { win, storage, timers } = makeWin(
-    { protocol: "https:", hostname: "cpa.example.com", pathname: "/v0/resource/plugins/fengwk-cliproxyapi-opendesign-provider/ui" },
+    { protocol: "https:", hostname: "cpa.example.com", pathname: "/v0/resource/plugins/cliproxyapi-opendesign-provider/ui" },
     backend.fetchImpl
   );
   api.initApp(win, doc);
@@ -577,7 +577,7 @@ test("DOM flow: invalid management key is rejected and never stored", async () =
   const backend = scriptedBackend();
   const doc = makeDoc();
   const { win, storage } = makeWin(
-    { protocol: "http:", hostname: "127.0.0.1", pathname: "/v0/resource/plugins/fengwk-cliproxyapi-opendesign-provider/ui" },
+    { protocol: "http:", hostname: "127.0.0.1", pathname: "/v0/resource/plugins/cliproxyapi-opendesign-provider/ui" },
     async () => makeResponse(401, { error: "unauthorized" })
   );
   api.initApp(win, doc);
@@ -596,7 +596,7 @@ test("DOM flow: restored session from sessionStorage is verified and used", asyn
   const backend = scriptedBackend();
   const doc = makeDoc();
   const { win, storage } = makeWin(
-    { protocol: "https:", hostname: "cpa.example.com", pathname: "/v0/resource/plugins/fengwk-cliproxyapi-opendesign-provider/ui" },
+    { protocol: "https:", hostname: "cpa.example.com", pathname: "/v0/resource/plugins/cliproxyapi-opendesign-provider/ui" },
     backend.fetchImpl
   );
   storage.set(ui.STORAGE_KEY, "test-mgmt");
@@ -611,7 +611,7 @@ test("DOM flow: insecure non-loopback HTTP disables all actions", async () => {
   const backend = scriptedBackend();
   const doc = makeDoc();
   const { win } = makeWin(
-    { protocol: "http:", hostname: "cpa.example.com", pathname: "/v0/resource/plugins/fengwk-cliproxyapi-opendesign-provider/ui" },
+    { protocol: "http:", hostname: "cpa.example.com", pathname: "/v0/resource/plugins/cliproxyapi-opendesign-provider/ui" },
     backend.fetchImpl
   );
   api.initApp(win, doc);

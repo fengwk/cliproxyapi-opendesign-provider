@@ -20,7 +20,7 @@ import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 SCRIPT = os.path.join(ROOT, "scripts", "verify-release-assets.py")
-PLUGIN_ID = "fengwk-cliproxyapi-opendesign-provider"
+PLUGIN_ID = "cliproxyapi-opendesign-provider"
 VERSION = "1.2.3"
 COMMIT = "0123456789abcdef0123456789abcdef01234567"
 SDK = "github.com/router-for-me/CLIProxyAPI/v8 v8.1.36"

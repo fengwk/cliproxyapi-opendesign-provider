@@ -2,11 +2,11 @@
   "schema_version": 1,
   "plugins": [
     {
-      "id": "fengwk-cliproxyapi-opendesign-provider",
+      "id": "cliproxyapi-opendesign-provider",
       "name": "OpenDesign",
       "description": "OpenDesign Cloud accounts for CLIProxyAPI: device sign-in, API key import, model discovery and quota display through built-in executors.",
       "author": "fengwk",
-      "repository": "https://github.com/fengwk/fengwk-cliproxyapi-opendesign-provider",
+      "repository": "https://github.com/fengwk/cliproxyapi-opendesign-provider",
       "license": "MIT",
       "tags": ["provider", "opendesign", "quota", "auth"],
       "install": {

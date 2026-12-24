@@ -15,7 +15,7 @@ import struct
 import sys
 import zipfile
 
-PLUGIN_ID = "fengwk-cliproxyapi-opendesign-provider"
+PLUGIN_ID = "cliproxyapi-opendesign-provider"
 TARGETS = (
     ("linux", "amd64", "so"),
     ("linux", "arm64", "so"),

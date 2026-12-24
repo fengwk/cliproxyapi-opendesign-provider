@@ -1,7 +1,7 @@
 "use strict";
 
 /*
- * OpenDesign account management UI for the fengwk-cliproxyapi-opendesign-provider
+ * OpenDesign account management UI for the cliproxyapi-opendesign-provider
  * CPA plugin.
  *
  * Security invariants:
@@ -16,7 +16,7 @@
  * - No inline scripts, inline styles, eval or frameworks; CSP-safe.
  */
 
-var PLUGIN_ID = "fengwk-cliproxyapi-opendesign-provider";
+var PLUGIN_ID = "cliproxyapi-opendesign-provider";
 var STORAGE_KEY = PLUGIN_ID + ".management-key";
 var MAX_IMPORT_KEYS = 100;
 var MAX_KEY_LENGTH = 4096;

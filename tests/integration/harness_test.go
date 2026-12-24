@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	pluginID       = "fengwk-cliproxyapi-opendesign-provider"
+	pluginID       = "cliproxyapi-opendesign-provider"
 	managementKey  = "test-mgmt"
 	clientKey      = "test-client"
 	pluginRoute    = "/v0/management/plugins/" + pluginID
