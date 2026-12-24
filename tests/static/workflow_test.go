@@ -1,6 +1,7 @@
 package static
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -40,7 +41,7 @@ func TestNoAutomaticReleaseOrPush(t *testing.T) {
 		names = append(names, entry.Name())
 	}
 	sort.Strings(names)
-	want := []string{"ci.yml", "real-host.yml", "release.yml"}
+	want := []string{"build-release.yml", "ci.yml", "real-host.yml", "release.yml"}
 	if strings.Join(names, ",") != strings.Join(want, ",") {
 		t.Fatalf("workflow set = %v, want %v", names, want)
 	}
@@ -52,7 +53,7 @@ func TestNoAutomaticReleaseOrPush(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range []string{"ci.yml", "real-host.yml"} {
+	for _, name := range []string{"build-release.yml", "ci.yml", "real-host.yml"} {
 		if strings.Contains(readFile(t, ".github", "workflows", name), "gh release create") {
 			t.Errorf("%s must not create releases", name)
 		}
@@ -121,7 +122,9 @@ func TestReleaseIsManualAndVerified(t *testing.T) {
 		"make static",
 		"make integration",
 		"scripts/verify-release-assets.py pkg",
-		"--without-darwin",
+		"uses: ./.github/workflows/build-release.yml",
+		"goos: darwin\n      goarch: arm64",
+		"is already released; refusing to touch it",
 		"needs.verify.result == 'success'",
 		"docs/release-notes-${TAG}.md",
 		"--notes-file",
@@ -130,6 +133,22 @@ func TestReleaseIsManualAndVerified(t *testing.T) {
 	} {
 		if !strings.Contains(raw, needle) {
 			t.Errorf("release.yml is missing %q", needle)
+		}
+	}
+}
+
+// Every release carries all platforms, and published assets are never replaced.
+func TestReleaseRequiresMacOSAndNeverOverwrites(t *testing.T) {
+	raw := readFile(t, ".github", "workflows", "release.yml")
+	for _, forbidden := range []string{"--without-darwin", "--clobber", "gh release upload"} {
+		if strings.Contains(raw, forbidden) {
+			t.Errorf("release.yml must not contain %q", forbidden)
+		}
+	}
+	publish := raw[strings.Index(raw, "\n  publish:"):]
+	for attempt := 1; attempt <= strings.Count(raw, "goos: darwin"); attempt++ {
+		if want := fmt.Sprintf("needs.darwin-%d.result == 'success'", attempt); !strings.Contains(publish, want) {
+			t.Errorf("publish must accept macOS attempt %d", attempt)
 		}
 	}
 }

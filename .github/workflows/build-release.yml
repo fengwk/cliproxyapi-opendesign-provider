@@ -1,0 +1,72 @@
+name: build-release
+
+# Builds and packages one native target of an existing release tag.
+on:
+  workflow_call:
+    inputs:
+      tag:
+        required: true
+        type: string
+      goos:
+        required: true
+        type: string
+      goarch:
+        required: true
+        type: string
+      runner:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 30
+    steps:
+      - name: Validate release tag
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "release: refusing '$TAG'; push or dispatch an existing vX.Y.Z tag" >&2
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Resolve plugin version
+        id: version
+        env:
+          PLUGIN_VERSION: ${{ inputs.tag }}
+        run: |
+          echo "version=$(bash scripts/plugin-version.sh)" >> "$GITHUB_OUTPUT"
+          echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - name: Build native plugin
+        run: make build VERSION=${{ steps.version.outputs.version }}
+
+      - name: Package archive
+        env:
+          COMMIT: ${{ steps.version.outputs.commit }}
+        run: >-
+          bash scripts/package-plugin.sh
+          "${{ steps.version.outputs.version }}"
+          "${{ inputs.goos }}"
+          "${{ inputs.goarch }}"
+          "$RUNNER_TEMP/pkg"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ inputs.goos }}-${{ inputs.goarch }}
+          path: ${{ runner.temp }}/pkg/
+          if-no-files-found: error
+          retention-days: 7
