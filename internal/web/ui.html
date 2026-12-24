@@ -8,8 +8,371 @@
 <link rel="stylesheet" href="./ui.css">
 </head>
 <body>
-<noscript><p class="noscript">此管理页面需要启用 JavaScript。CPA 管理密钥只保存在当前标签页会话中，OpenDesign 密钥不会进入页面文本或浏览器存储。</p></noscript>
-<div id="app" class="workspace"></div>
+<a class="skip-link" href="#workspace">跳到主要内容</a>
+<noscript><p class="noscript">此管理页面需要启用 JavaScript。只有验证成功且选择记住登录的 CPA 管理密钥会保存在此浏览器；OpenDesign API key 不会保存在浏览器中。</p></noscript>
+<div id="workspace" class="workspace">
+  <section id="login-view" class="auth-view" aria-labelledby="login-heading" hidden>
+    <div class="auth-card">
+      <div class="auth-eyebrow">
+        <span class="auth-mark" aria-hidden="true">
+          <svg class="icon" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"></rect><path d="M8 10V7a4 4 0 0 1 8 0v3"></path></svg>
+        </span>
+        <span>CLIProxyAPI 插件</span>
+      </div>
+      <h1 id="login-heading">OpenDesign 管理</h1>
+      <p id="insecure-warning" class="alert alert-error" role="alert" hidden>当前页面既非 HTTPS，也不是本机地址，出于安全考虑已禁用登录和全部操作。请改用 HTTPS，或在本机（localhost / 127.0.0.1 / [::1]）打开本页面。</p>
+      <p id="login-error" class="alert alert-error" role="alert" hidden></p>
+      <form id="auth-form" autocomplete="off" novalidate>
+        <div class="field">
+          <label for="mgmt-key">CPA 管理密钥</label>
+          <div class="password-control">
+            <input id="mgmt-key" type="password" autocomplete="off" spellcheck="false" autocapitalize="off">
+            <button id="toggle-key-visibility" class="icon-button password-toggle" type="button" aria-label="显示密钥" aria-pressed="false" title="显示密钥">
+              <svg class="icon icon-eye" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z"></path><circle cx="12" cy="12" r="2.5"></circle></svg>
+              <svg class="icon icon-eye-off" viewBox="0 0 24 24" aria-hidden="true"><path d="M10.6 6.2A10.9 10.9 0 0 1 12 6c6 0 9.5 6 9.5 6a15.7 15.7 0 0 1-2.3 3.1"></path><path d="M6.1 7.7A16.6 16.6 0 0 0 2.5 12s3.5 6 9.5 6a10 10 0 0 0 4-.8"></path><path d="m4 4 16 16"></path><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"></path></svg>
+            </button>
+          </div>
+        </div>
+        <label class="checkbox-row" for="remember-login">
+          <input id="remember-login" type="checkbox" checked>
+          <span>记住登录（仅限可信设备）</span>
+        </label>
+        <button id="login-submit" type="submit" class="btn btn-primary btn-block">登录</button>
+      </form>
+      <div class="login-theme-row">
+        <label for="login-theme">外观</label>
+        <select id="login-theme" aria-label="外观">
+          <option value="auto">跟随系统</option>
+          <option value="light">暖灰</option>
+          <option value="white">纯白</option>
+          <option value="dark">深色</option>
+        </select>
+      </div>
+    </div>
+  </section>
+
+  <section id="restoring-view" class="auth-view" aria-labelledby="restoring-heading" hidden>
+    <div class="auth-card restoring-card">
+      <span id="restore-spinner" class="spinner" aria-hidden="true"></span>
+      <h1 id="restoring-heading" class="restoring-heading">正在验证管理会话…</h1>
+      <p id="restore-status" class="hint" role="status" aria-live="polite">正在验证已保存的登录。</p>
+      <div id="restore-error" class="alert alert-error" role="alert" hidden></div>
+      <div id="restore-actions" class="actions" hidden>
+        <button id="restore-retry" type="button" class="btn btn-secondary">重试</button>
+        <button id="restore-forget" type="button" class="btn btn-danger-outline">清除并重新登录</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="app-shell" class="app-shell" hidden>
+    <header class="app-header">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">OD</span>
+        <div class="brand-copy">
+          <p class="brand-name">OpenDesign</p>
+          <p class="brand-support"><code>cliproxyapi-opendesign-provider</code></p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <label class="theme-label" for="theme-select">外观</label>
+        <select id="theme-select" class="theme-select" aria-label="外观">
+          <option value="auto">跟随系统</option>
+          <option value="light">暖灰</option>
+          <option value="white">纯白</option>
+          <option value="dark">深色</option>
+        </select>
+      </div>
+    </header>
+
+    <nav class="tabs" aria-label="页面标签">
+      <button type="button" class="tab is-active" data-tab="accounts" aria-current="page" aria-selected="true">账号</button>
+      <button type="button" class="tab" data-tab="settings" aria-selected="false" tabindex="-1">设置</button>
+    </nav>
+
+    <main id="main-content" class="content">
+      <div class="content-inner">
+        <div id="storage-warning-app" class="alert alert-warning app-alert" role="status" hidden></div>
+
+        <section id="page-accounts" class="page" aria-labelledby="accounts-heading">
+          <div class="page-head">
+            <h1 id="accounts-heading">账号</h1>
+            <div class="page-actions">
+              <button id="reload-btn" type="button" class="btn btn-secondary">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.6"></path><path d="M20 4v7h-7"></path></svg>
+                刷新
+              </button>
+              <button id="keys-import" type="button" class="btn btn-secondary">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg>
+                导入 API key
+              </button>
+              <button id="login-open" type="button" class="btn btn-primary">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path><path d="m10 17 5-5-5-5M15 12H3"></path></svg>
+                登录 OpenDesign
+              </button>
+            </div>
+          </div>
+
+          <p id="status" class="status" role="status" aria-live="polite">尚未加载。</p>
+
+          <div class="stat-grid" aria-label="账号概览">
+            <article class="stat-card">
+              <p class="stat-label">账号</p>
+              <p id="stat-total" class="stat-value">0</p>
+            </article>
+            <article class="stat-card">
+              <p class="stat-label"><span class="dot dot-success" aria-hidden="true"></span>已登录</p>
+              <p id="stat-signed-in" class="stat-value">0</p>
+            </article>
+            <article class="stat-card">
+              <p class="stat-label"><span class="dot dot-muted" aria-hidden="true"></span>仅 API key</p>
+              <p id="stat-api-key" class="stat-value">0</p>
+            </article>
+            <article class="stat-card">
+              <p class="stat-label"><span class="dot dot-warning" aria-hidden="true"></span>已停用</p>
+              <p id="stat-disabled" class="stat-value">0</p>
+            </article>
+          </div>
+
+          <div class="filter-bar">
+            <div class="search-control">
+              <svg class="icon search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
+              <label class="visually-hidden" for="accounts-search">搜索账号</label>
+              <input id="accounts-search" class="search-input" type="search" autocomplete="off" placeholder="搜索账号">
+            </div>
+            <span class="filter-select">
+              <label class="visually-hidden" for="accounts-status-filter">状态筛选</label>
+              <select id="accounts-status-filter" aria-label="状态筛选">
+                <option value="all">全部状态</option>
+                <option value="signed-in">已登录</option>
+                <option value="api-key">仅 API key</option>
+                <option value="disabled">已停用</option>
+                <option value="invalid">模式异常</option>
+              </select>
+            </span>
+            <span class="filter-select">
+              <label class="visually-hidden" for="accounts-mode-filter">模式筛选</label>
+              <select id="accounts-mode-filter" aria-label="模式筛选">
+                <option value="all">全部模式</option>
+                <option value="chat">Chat</option>
+                <option value="responses">Responses</option>
+                <option value="messages">Messages</option>
+                <option value="invalid">模式异常</option>
+              </select>
+            </span>
+            <p class="filter-meta"><span id="accounts-count">0 个账号</span><span aria-hidden="true">·</span><span id="accounts-updated">尚未更新</span></p>
+          </div>
+
+          <div id="table-wrap" class="table-wrap">
+            <table class="accounts-table" aria-label="OpenDesign 账号">
+              <caption class="visually-hidden">OpenDesign 账号列表</caption>
+              <thead>
+                <tr>
+                  <th scope="col" class="col-credential">账号</th>
+                  <th scope="col" class="col-mode">模式</th>
+                  <th scope="col" class="col-status">状态</th>
+                  <th scope="col" class="col-models">模型</th>
+                  <th scope="col" class="col-quota">配额</th>
+                  <th scope="col" class="col-actions">操作</th>
+                </tr>
+              </thead>
+              <tbody id="accounts-body">
+                <tr><td colspan="6" class="empty-cell">正在加载…</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div id="accounts-empty" class="empty-state" hidden>
+            <span class="empty-icon" aria-hidden="true">
+              <svg class="icon" viewBox="0 0 24 24"><circle cx="8" cy="15" r="3.5"></circle><path d="m10.5 12.5 8-8M16 7l2 2M13.5 9.5l2 2"></path></svg>
+            </span>
+            <h2>还没有 OpenDesign 账号</h2>
+            <div class="actions">
+              <button id="empty-login" type="button" class="btn btn-primary">登录 OpenDesign</button>
+              <button id="empty-import" type="button" class="btn btn-secondary">导入 API key</button>
+            </div>
+          </div>
+        </section>
+
+        <section id="page-settings" class="page" aria-labelledby="settings-heading" hidden>
+          <div class="page-head">
+            <h1 id="settings-heading">设置</h1>
+          </div>
+          <div class="settings-stack">
+            <section class="card" aria-labelledby="session-heading">
+              <div class="card-head">
+                <h2 id="session-heading" class="card-title">管理登录</h2>
+                <button id="logout-btn" type="button" class="btn btn-danger-outline">退出管理登录</button>
+              </div>
+              <p id="session-state" class="hint"></p>
+            </section>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+</div>
+
+<div id="import-modal" class="modal-root" hidden>
+  <div class="modal-overlay" data-modal-overlay="import"></div>
+  <div class="modal-content modal-md" role="dialog" aria-modal="true" aria-labelledby="import-title">
+    <header class="modal-header">
+      <h2 id="import-title" class="modal-title">导入 API key</h2>
+      <button id="import-close" type="button" class="icon-button modal-close" aria-label="关闭导入对话框">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg>
+      </button>
+    </header>
+    <form id="import-form" class="modal-body" autocomplete="off" novalidate>
+      <div class="field">
+        <label for="keys-input">API key（每行一个）</label>
+        <textarea id="keys-input" rows="6" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label for="keys-label">备注</label>
+          <input id="keys-label" type="text" maxlength="200" autocomplete="off" spellcheck="false" placeholder="可选">
+        </div>
+        <div class="field">
+          <label for="keys-mode">模式</label>
+          <select id="keys-mode">
+            <option value="chat" selected>Chat（OpenAI 兼容）</option>
+            <option value="responses">Responses（Codex）</option>
+            <option value="messages">Messages（Claude）</option>
+          </select>
+        </div>
+      </div>
+      <p id="import-status" class="status" role="status" aria-live="polite" hidden></p>
+    </form>
+    <footer class="modal-footer">
+      <span id="import-progress" class="inline-progress" hidden><span class="spinner spinner-sm" aria-hidden="true"></span>正在导入…</span>
+      <div class="page-actions">
+        <button id="import-cancel" type="button" class="btn btn-secondary">取消</button>
+        <button id="import-btn" type="submit" form="import-form" class="btn btn-primary">导入</button>
+      </div>
+    </footer>
+  </div>
+</div>
+
+<div id="quota-modal" class="modal-root" hidden>
+  <div class="modal-overlay" data-modal-overlay="quota"></div>
+  <div class="modal-content modal-lg" role="dialog" aria-modal="true" aria-labelledby="quota-title">
+    <header class="modal-header">
+      <div>
+        <h2 id="quota-title" class="modal-title">配额</h2>
+        <p id="quota-account" class="modal-subtitle"></p>
+      </div>
+      <button id="quota-close" type="button" class="icon-button modal-close" aria-label="关闭配额对话框">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg>
+      </button>
+    </header>
+    <div class="modal-body">
+      <div class="quota-toolbar">
+        <p id="quota-status" class="status" role="status" aria-live="polite"></p>
+        <button id="quota-refresh" type="button" class="btn btn-secondary btn-sm">刷新配额</button>
+      </div>
+      <p id="quota-note" class="alert alert-warning" role="status" hidden></p>
+      <p id="quota-error" class="alert alert-error" role="alert" hidden></p>
+      <div id="quota-panel" hidden>
+        <div id="quota-summary" class="stat-grid stat-grid-3">
+          <article class="stat-card">
+            <p class="stat-label">套餐</p>
+            <p id="quota-plan" class="stat-value stat-value-sm">—</p>
+          </article>
+          <article class="stat-card">
+            <p class="stat-label">余额</p>
+            <p id="quota-balance" class="stat-value stat-value-sm">—</p>
+          </article>
+          <article class="stat-card">
+            <p class="stat-label">工作区</p>
+            <p id="quota-workspace" class="stat-value stat-value-sm">—</p>
+          </article>
+        </div>
+        <div id="quota-table-wrap" class="table-wrap">
+          <table class="quota-table" aria-label="配额窗口">
+            <caption class="visually-hidden">配额窗口</caption>
+            <thead>
+              <tr>
+                <th scope="col">窗口</th>
+                <th scope="col">剩余</th>
+                <th scope="col">重置</th>
+              </tr>
+            </thead>
+            <tbody id="quota-body"></tbody>
+          </table>
+        </div>
+        <p id="quota-no-buckets" class="hint" hidden>暂无配额窗口信息。</p>
+      </div>
+    </div>
+    <footer class="modal-footer">
+      <div class="page-actions">
+        <button id="quota-close-footer" type="button" class="btn btn-secondary">关闭</button>
+      </div>
+    </footer>
+  </div>
+</div>
+
+<div id="signin-modal" class="modal-root" hidden>
+  <div class="modal-overlay" data-modal-overlay="signin"></div>
+  <div class="modal-content modal-md" role="dialog" aria-modal="true" aria-labelledby="signin-title">
+    <header class="modal-header">
+      <h2 id="signin-title" class="modal-title">登录 OpenDesign 账号</h2>
+      <button id="signin-close" type="button" class="icon-button modal-close" aria-label="关闭登录对话框">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg>
+      </button>
+    </header>
+    <div class="modal-body">
+      <div class="field">
+        <label for="login-mode">账号模式</label>
+        <select id="login-mode">
+          <option value="chat" selected>Chat（OpenAI 兼容）</option>
+          <option value="responses">Responses（Codex）</option>
+          <option value="messages">Messages（Claude）</option>
+        </select>
+      </div>
+      <div id="login-panel" class="login-panel" hidden>
+        <p class="field-label">验证码</p>
+        <p id="login-code" class="login-code"></p>
+        <p class="field-label">激活地址</p>
+        <a id="login-link" class="login-link" target="_blank" rel="noopener noreferrer"></a>
+        <p id="login-progress" class="login-progress" role="status" aria-live="polite"></p>
+        <p id="login-expiry" class="hint"></p>
+        <div class="actions">
+          <button id="login-refresh" type="button" class="btn btn-secondary btn-sm">刷新状态</button>
+          <button id="login-cancel" type="button" class="btn btn-danger-outline btn-sm">取消登录</button>
+        </div>
+      </div>
+      <p id="signin-status" class="status" role="status" aria-live="polite" hidden></p>
+    </div>
+    <footer class="modal-footer">
+      <div class="page-actions">
+        <button id="signin-dismiss" type="button" class="btn btn-secondary">关闭</button>
+        <button id="login-start" type="button" class="btn btn-primary">开始登录</button>
+      </div>
+    </footer>
+  </div>
+</div>
+
+<div id="delete-modal" class="modal-root" hidden>
+  <div class="modal-overlay" data-modal-overlay="delete"></div>
+  <div class="modal-content modal-sm" role="dialog" aria-modal="true" aria-labelledby="delete-title">
+    <header class="modal-header">
+      <h2 id="delete-title" class="modal-title">删除账号？</h2>
+      <button id="delete-close" type="button" class="icon-button modal-close" aria-label="关闭删除对话框">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg>
+      </button>
+    </header>
+    <div class="modal-body">
+      <p id="delete-message"></p>
+      <p id="delete-status" class="status" role="status" aria-live="polite" hidden></p>
+    </div>
+    <footer class="modal-footer">
+      <div class="page-actions">
+        <button id="delete-cancel" type="button" class="btn btn-secondary">取消</button>
+        <button id="delete-confirm" type="button" class="btn btn-danger">删除</button>
+      </div>
+    </footer>
+  </div>
+</div>
+
 <script src="./ui.js" defer></script>
 </body>
 </html>
