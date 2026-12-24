@@ -295,7 +295,7 @@ func TestQuotaBillingAuthErrorsDecideWithOneWorkspacesProbe(t *testing.T) {
 		}
 	})
 
-	t.Run("billing 403 and workspace 403 expires (official classification)", func(t *testing.T) {
+	t.Run("billing 403 and workspace 403 are inconclusive", func(t *testing.T) {
 		mock := &quotaMock{
 			workspaces: func(call int) (int, any) {
 				if call == 1 {
@@ -307,8 +307,8 @@ func TestQuotaBillingAuthErrorsDecideWithOneWorkspacesProbe(t *testing.T) {
 		}
 		m, _ := newQuotaTestManager(t, mock)
 		result := m.fetchQuotaResult("cb", testQuotaIdentity(""), false)
-		if result.ErrorCode != quotaErrSignInExpired {
-			t.Fatalf("error code = %q, want %q", result.ErrorCode, quotaErrSignInExpired)
+		if result.ErrorCode != quotaErrTemporarilyUnavail {
+			t.Fatalf("error code = %q, want %q", result.ErrorCode, quotaErrTemporarilyUnavail)
 		}
 		ws, _, _ := mock.calls()
 		if ws != 2 {
@@ -386,15 +386,19 @@ func TestQuotaBillingAuthErrorsDecideWithOneWorkspacesProbe(t *testing.T) {
 		}
 	})
 
-	t.Run("workspace directory 401 and 403 expire directly", func(t *testing.T) {
+	t.Run("workspace directory only 401 confirms expiration", func(t *testing.T) {
 		for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
 			mock := &quotaMock{
 				workspaces: func(int) (int, any) { return status, map[string]any{"error": "denied"} },
 			}
 			m, _ := newQuotaTestManager(t, mock)
 			result := m.fetchQuotaResult("cb", testQuotaIdentity(""), false)
-			if result.ErrorCode != quotaErrSignInExpired {
-				t.Fatalf("status %d: error code = %q, want %q", status, result.ErrorCode, quotaErrSignInExpired)
+			want := quotaErrTemporarilyUnavail
+			if status == http.StatusUnauthorized {
+				want = quotaErrSignInExpired
+			}
+			if result.ErrorCode != want {
+				t.Fatalf("status %d: error code = %q, want %q", status, result.ErrorCode, want)
 			}
 			_, funding, _ := mock.calls()
 			if funding != 0 {
@@ -792,6 +796,10 @@ func TestPickWorkspaceOrderAndLifecycleFilter(t *testing.T) {
 	if got, ok := pickWorkspace(items, "deleted"); !ok || got.WorkspaceID != "personal" {
 		t.Fatalf("deleted preferred workspace = %+v ok=%v, want personal", got, ok)
 	}
+	if _, ok := pickWorkspace([]velaWorkspace{items[2]}, ""); ok {
+		t.Fatal("inactive workspace chosen as new default")
+	}
+	items[2].LifecycleState = "active"
 	if got, ok := pickWorkspace([]velaWorkspace{items[2]}, ""); !ok || got.WorkspaceID != "team" {
 		t.Fatalf("first candidate = %+v ok=%v, want team", got, ok)
 	}

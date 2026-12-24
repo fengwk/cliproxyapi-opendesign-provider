@@ -12,7 +12,7 @@ CLIProxyAPI 的薄型 OpenDesign Cloud 插件，只声明 `auth_provider`、`mod
   - 三种账号模式：`chat`（默认，`openai-compatible-opendesign`，`base_url=<base>/v1`，
     `compat_name=opendesign`、`provider_key=openai-compatible-opendesign`）、
     `responses`（`codex`，`base_url=<base>/v1`）、`messages`（`claude`，`base_url=<base>`）。
-  - 模式可在管理页面即时切换，无需重启；`disabled`、`prefix`、`proxy_url`、`weight`、
+  - 模式可在管理页面切换，几秒内生效，无需重启；`disabled`、`prefix`、`proxy_url`、`weight`、
     `priority`、`note`、`label` 等字段在切换与重新登录时保留。
   - `RefreshAuth` 安全空操作（不刷新不可刷新的 key，也不破坏其它 provider 的凭据）。
 - **设备授权登录**
@@ -40,8 +40,7 @@ CLIProxyAPI 的薄型 OpenDesign Cloud 插件，只声明 `auth_provider`、`mod
   - 仅用 `controlKey` Bearer 访问账号 API，只发 GET。
   - 主数据源 `billing/funding-check`（`codingPlan.windows` 5h/7d + `balanceUsd`，大整数
     精确比例，未知数据不伪造 0%/100%）；404 回退 `billing/snapshot`。
-  - 计费 401/403 不等于过期：仅再探测一次 `/api/v1/workspaces` 决定
-    `sign_in_expired` 或 `quota_temporarily_unavailable` + stale last-good。
+  - 计费 401/403 不等于过期：再探测一次 `/api/v1/workspaces`，只有工作区 API 返回 401 才报登录过期。其他失败保留上次成功的额度并标明已过期。
   - 30 秒缓存，页面可强制刷新；`SupportedProviders` 仅
     `["openai-compatible-opendesign"]`；`POST /v0/management/quota/fetch` 对 chat 账号
     返回配额、对真实 codex/claude 凭据拒绝；controlKey 过期不影响模型调用。
@@ -66,5 +65,5 @@ CLIProxyAPI 的薄型 OpenDesign Cloud 插件，只声明 `auth_provider`、`mod
   `codex` 或 `claude`）；插件依赖保留的 `oauth_provider: "opendesign"` 与文件名继续认领。
 - `responses` / `messages` 模式与原生 codex/claude 账号共享 provider 级冷却、重试与并发
   限制；不支持上游 `/responses/compact` 与上游 WebSocket 直连。
-- 仅导入 API key 的账号没有配额信息；删除 auth 文件不会自动撤销 controlKey，请先“退出登录”。
+- 仅导入 API key 的账号没有配额信息；删除 auth 文件不会自动撤销 controlKey，请先“退出登录”。退出后 CPA 本地仍保留模型 API key。
 - 配额展示只读，不支持重置/充值/支付。

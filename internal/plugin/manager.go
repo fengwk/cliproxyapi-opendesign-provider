@@ -29,9 +29,8 @@ type Manager struct {
 	// importMu serializes account-file check-and-save mutations.
 	importMu sync.Mutex
 
-	catalogFetchMu sync.Mutex
-	catalogMu      sync.Mutex
-	catalogs       map[string]*accountCatalog
+	catalogMu sync.Mutex
+	catalogs  map[string]*accountCatalog
 
 	quotaMu    sync.Mutex
 	quotaCache map[string]*quotaCacheEntry
@@ -208,6 +207,9 @@ func (m *Manager) startMaintenance() {
 			case <-stop:
 				return
 			case <-ticker.C:
+				m.loginMu.Lock()
+				m.pruneLoginsLocked(m.now())
+				m.loginMu.Unlock()
 				m.tickCatalogs()
 			}
 		}

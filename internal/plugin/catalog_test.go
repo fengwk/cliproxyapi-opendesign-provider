@@ -282,3 +282,31 @@ func TestCatalogForgetsDeletedAccount(t *testing.T) {
 		t.Fatal("deleted account is still tracked")
 	}
 }
+
+func TestCatalogRefreshDoesNotUndoConcurrentEdits(t *testing.T) {
+	for _, deleted := range []bool{false, true} {
+		h := newCatalogHarness(t)
+		h.register()
+		h.clock.Advance(61 * time.Minute)
+		h.host.httpFn = func(string, string, http.Header, []byte) (pluginapi.HTTPResponse, error) {
+			if deleted {
+				h.host.setFiles(nil, nil)
+			} else {
+				h.host.setFiles([]pluginapi.HostAuthFileEntry{{AuthIndex: "idx-1", ID: catalogTestAuth, Name: catalogTestAuth}}, map[string][]byte{"idx-1": []byte(`{"type":"opendesign","api_key":"sk-amr-key","mode":"messages","disabled":true}`)})
+			}
+			return pluginapi.HTTPResponse{StatusCode: 200, Body: []byte(`{"data":[{"id":"new"}]}`)}, nil
+		}
+		h.m.tickCatalogs()
+		save, ok := h.host.lastSave()
+		if deleted {
+			if ok {
+				t.Error("refresh recreated deleted account")
+			}
+			continue
+		}
+		fields, _ := decodeRawObject(save.JSON)
+		if !ok || !rawBoolValue(fields, disabledField) || rawStringValue(fields, modeField) != modeMessages {
+			t.Error("refresh overwrote concurrent changes")
+		}
+	}
+}

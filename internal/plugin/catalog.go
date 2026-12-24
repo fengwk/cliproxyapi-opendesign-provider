@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/router-for-me/CLIProxyAPI/v8/sdk/pluginapi"
@@ -26,6 +27,7 @@ const (
 
 // accountCatalog is the last-good model list of one account.
 type accountCatalog struct {
+	fetchMu    sync.Mutex
 	authID     string
 	models     []pluginapi.ModelInfo
 	digest     string
@@ -101,11 +103,11 @@ func modeFromRequestMetadata(meta map[string]any) string {
 	return modeChat
 }
 
-// refreshCatalog fetches the model list if the entry is due. catalogFetchMu
+// refreshCatalog fetches the model list if the entry is due. fetchMu
 // keeps concurrent callers from fetching the same list twice.
 func (m *Manager) refreshCatalog(callbackID string, entry *accountCatalog, apiKey string) {
-	m.catalogFetchMu.Lock()
-	defer m.catalogFetchMu.Unlock()
+	entry.fetchMu.Lock()
+	defer entry.fetchMu.Unlock()
 	m.catalogMu.Lock()
 	due := !m.now().Before(entry.nextCheck)
 	m.catalogMu.Unlock()
@@ -162,12 +164,23 @@ func (m *Manager) recordCatalogFailure(entry *accountCatalog, now time.Time) {
 // publishCatalog makes CPA register the current list when it differs from the
 // one CPA has. Saving a new model_revision re-runs model registration, which
 // then updates entry.registered, so an unchanged list never causes a save.
-func (m *Manager) publishCatalog(entry *accountCatalog, fileName string, raw []byte) (bool, error) {
+func (m *Manager) publishCatalog(entry *accountCatalog, apiKey string) (bool, error) {
+	m.importMu.Lock()
+	defer m.importMu.Unlock()
 	m.catalogMu.Lock()
-	changed := entry.hasFetched && entry.digest != entry.registered
+	changed := m.catalogs[entry.authID] == entry && entry.hasFetched && entry.digest != entry.registered
 	m.catalogMu.Unlock()
 	if !changed {
 		return false, nil
+	}
+	// CPA may have edited, replaced or deleted the credential during discovery.
+	raw, fileName, found, err := m.authRecord(entry.authID)
+	if err != nil {
+		return false, err
+	}
+	if !found || apiKeyFromStorage(raw) != apiKey {
+		m.recordCatalogFailure(entry, m.now())
+		return false, errors.New("account changed during model discovery")
 	}
 	if !safeAuthFileName(fileName) {
 		return false, errors.New("auth file name is unavailable")
@@ -368,14 +381,16 @@ func (m *Manager) tickCatalogs() {
 // refreshCatalogBackground always works from the current auth file: a deleted
 // account is forgotten and its key is never used again.
 func (m *Manager) refreshCatalogBackground(entry *accountCatalog) {
-	raw, fileName, found, err := m.authRecord(entry.authID)
+	raw, _, found, err := m.authRecord(entry.authID)
 	if err != nil {
 		m.recordCatalogFailure(entry, m.now())
 		return
 	}
 	if !found {
 		m.catalogMu.Lock()
-		delete(m.catalogs, entry.authID)
+		if m.catalogs[entry.authID] == entry {
+			delete(m.catalogs, entry.authID)
+		}
 		m.catalogMu.Unlock()
 		return
 	}
@@ -385,7 +400,7 @@ func (m *Manager) refreshCatalogBackground(entry *accountCatalog) {
 		return
 	}
 	m.refreshCatalog("", entry, apiKey)
-	if _, err := m.publishCatalog(entry, fileName, raw); err != nil {
+	if _, err := m.publishCatalog(entry, apiKey); err != nil {
 		m.recordCatalogFailure(entry, m.now())
 	}
 }
@@ -399,15 +414,18 @@ func (m *Manager) authRecord(id string) (raw []byte, fileName string, found bool
 	}
 	for _, entry := range entries {
 		name := strings.TrimSpace(entry.Name)
-		if (strings.TrimSpace(entry.ID) != id && name != id) || strings.TrimSpace(entry.AuthIndex) == "" {
+		if strings.TrimSpace(entry.ID) != id && name != id {
 			continue
+		}
+		if strings.TrimSpace(entry.AuthIndex) == "" {
+			return nil, "", false, errors.New("account has no auth index")
 		}
 		got, err := m.bridge.AuthGet(entry.AuthIndex)
 		if err != nil {
 			return nil, "", false, err
 		}
 		if !isOursStorage(got.JSON) {
-			return nil, "", false, nil
+			return nil, "", false, errors.New("account file belongs to another provider")
 		}
 		return append([]byte(nil), got.JSON...), name, true, nil
 	}

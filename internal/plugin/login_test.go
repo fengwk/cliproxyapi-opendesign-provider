@@ -520,3 +520,22 @@ func TestProxyBlockIsNotAnExpiredSignIn(t *testing.T) {
 		}
 	}
 }
+
+func TestFirstLoginModeAndAbandonedSessions(t *testing.T) {
+	mock := newLoginMock()
+	mock.tokenStatus = velaStatusApproved
+	host := newFakeHost()
+	host.httpFn = mock.handler
+	m := newTestManager(host)
+	clock := newTestClock()
+	m.now = clock.Now
+	for i := 0; i < maxLogins; i++ {
+		m.logins[newLoginID()] = &loginSession{state: loginStatePending, expiresAt: clock.Now().Add(time.Minute)}
+	}
+	clock.Advance(2 * time.Minute)
+	view := startTestLogin(t, m, modeMessages)
+	result := m.pollLogin("cb", view.ID)
+	if result.Auth == nil || result.Auth.Provider != "claude" {
+		t.Fatal("first login ignored the selected mode")
+	}
+}

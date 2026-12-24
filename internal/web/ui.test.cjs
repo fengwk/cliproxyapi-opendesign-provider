@@ -413,6 +413,7 @@ function scriptedBackend() {
       return makeResponse(200, { ok: true, changed: true, count: 2, model_revision: 2 });
     }
     if (url.endsWith("/accounts/signout") && init.method === "POST") {
+      state.accounts.find(item => item.auth_index === body.auth_index).signed_in = false;
       return makeResponse(200, { ok: true, revoked: true });
     }
     if (url.includes("/v0/management/auth-files/status") && init.method === "PATCH") {
@@ -465,7 +466,7 @@ test("DOM flow: connect, accounts, quota, mode change, import, login and account
   assert.match(firstText, /重置 /);
   assert.ok(!firstText.includes("sk-amr-"), "secret leaked into account text");
   assert.match(cards[1].textContent, /仅 API key/);
-  assert.match(cards[1].textContent, /仅导入 API key，没有配额信息/);
+  assert.match(cards[1].textContent, /仅 API key，没有配额信息/);
   const progressBars = findAll(cards[0], (node) => node.tagName === "PROGRESS");
   assert.equal(progressBars.length, 2);
   assert.equal(progressBars[0].value, 0.9);
@@ -543,19 +544,6 @@ test("DOM flow: connect, accounts, quota, mode change, import, login and account
   assert.deepEqual(refreshReq.body, { auth_index: "idx-1" });
   assert.match(doc.getElementById("status").textContent, /模型列表已刷新：2 个/);
 
-  cards = findAll(app, (node) => node.className === "account");
-  findButton(cards[0], "退出登录").click();
-  await flush();
-  const signoutReq = backend.requests.find((req) => req.method === "POST" && req.url.endsWith("/signout"));
-  assert.deepEqual(signoutReq.body, { auth_index: "idx-1" });
-  assert.match(doc.getElementById("status").textContent, /已退出登录/);
-
-  cards = findAll(app, (node) => node.className === "account");
-  findButton(cards[0], "删除").click();
-  await flush();
-  const deleteReq = backend.requests.find((req) => req.method === "DELETE");
-  assert.equal(deleteReq.url, "/v0/management/auth-files?name=opendesign-u.json");
-
   // Refresh quota button forces a fresh fetch.
   const beforeQuota = backend.requests.filter((req) => req.url.endsWith("/accounts/quota")).length;
   cards = findAll(app, (node) => node.className === "account");
@@ -564,6 +552,21 @@ test("DOM flow: connect, accounts, quota, mode change, import, login and account
   const quotaRequests = backend.requests.filter((req) => req.url.endsWith("/accounts/quota"));
   assert.equal(quotaRequests.length, beforeQuota + 1);
   assert.equal(quotaRequests[quotaRequests.length - 1].body.force, true);
+
+  cards = findAll(app, (node) => node.className === "account");
+  findButton(cards[0], "退出登录").click();
+  await flush();
+  const signoutReq = backend.requests.find((req) => req.method === "POST" && req.url.endsWith("/signout"));
+  assert.deepEqual(signoutReq.body, { auth_index: "idx-1" });
+  assert.match(doc.getElementById("status").textContent, /已退出登录/);
+
+  cards = findAll(app, (node) => node.className === "account");
+  assert.equal(findButton(cards[0], "退出登录").hidden, true);
+  assert.equal(findButton(cards[0], "刷新配额").hidden, true);
+  findButton(cards[0], "删除").click();
+  await flush();
+  const deleteReq = backend.requests.find((req) => req.method === "DELETE");
+  assert.equal(deleteReq.url, "/v0/management/auth-files?name=opendesign-u.json");
 
   // Clear key wipes the tab session and account list.
   doc.getElementById("clear-btn").click();

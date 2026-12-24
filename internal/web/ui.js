@@ -784,7 +784,7 @@ function initApp(win, doc) {
       body: { auth_index: account.auth_index }
     }).then(function (payload) {
       var message = payload && payload.revoked === true
-        ? "已退出登录并撤销 OpenDesign 凭据。"
+        ? "已退出登录，模型 API key 仍保存在 CPA。"
         : (toCellText(payload && payload.message) || "账号未登录，无需撤销。");
       return loadAccounts().then(function () {
         setStatus(message, "ok");
@@ -919,7 +919,7 @@ function initApp(win, doc) {
           renderQuotaMessage(quotaBox, "正在读取配额…");
           fetchQuota(account, false, quotaBox, generation);
         } else {
-          renderQuotaMessage(quotaBox, "仅导入 API key，没有配额信息。");
+          renderQuotaMessage(quotaBox, "仅 API key，没有配额信息。");
         }
       })(state.accounts[i]);
     }

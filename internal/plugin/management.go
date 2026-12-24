@@ -443,8 +443,6 @@ func (m *Manager) managementRefreshModels(callbackID string, body []byte) ([]byt
 	if err := decodeStrictObject(body, &req); err != nil || strings.TrimSpace(req.AuthIndex) == "" {
 		return managementJSON(http.StatusBadRequest, map[string]string{"error": "auth_index is required"})
 	}
-	m.importMu.Lock()
-	defer m.importMu.Unlock()
 	entry, raw, err := findOursAccount(m.bridge, req.AuthIndex)
 	if err != nil {
 		return managementError(err)
@@ -458,13 +456,13 @@ func (m *Manager) managementRefreshModels(callbackID string, body []byte) ([]byt
 		return managementJSON(http.StatusBadRequest, map[string]string{"error": "account has no valid api key"})
 	}
 	state := m.catalogEntry(authIDForEntry(entry))
-	m.catalogFetchMu.Lock()
+	state.fetchMu.Lock()
 	errFetch := m.fetchCatalog(callbackID, state, apiKey)
-	m.catalogFetchMu.Unlock()
+	state.fetchMu.Unlock()
 	if errFetch != nil {
 		return managementJSON(http.StatusBadGateway, map[string]string{"error": "无法刷新模型列表"})
 	}
-	changed, errPublish := m.publishCatalog(state, entry.Name, raw)
+	changed, errPublish := m.publishCatalog(state, apiKey)
 	if errPublish != nil {
 		return managementJSON(http.StatusBadGateway, map[string]string{"error": "unable to save model revision"})
 	}
@@ -496,10 +494,34 @@ func (m *Manager) managementSignout(callbackID string, body []byte) ([]byte, err
 	client := newVelaClient(m.doLoginHTTP(callbackID, loginTimeout), apiURL)
 	userID := rawStringValue(fields, userIDField)
 	controlKeyID := rawStringValue(fields, controlKeyIDField)
-	if errLogout := client.logout(controlKey, controlKeyID, userID); errLogout != nil && !velaAuthRejected(errLogout) {
+	if errLogout := client.logout(controlKey, controlKeyID, userID); errLogout != nil && !velaUnauthorized(errLogout) {
 		m.log("warn", "opendesign: account sign-out revoke failed", map[string]any{"error": safeLogError(errLogout)})
-		return managementJSON(http.StatusOK, map[string]any{"ok": true, "revoked": false, "message": "无法连接 OpenDesign 撤销登录，账号文件仍可删除"})
+		return managementJSON(http.StatusBadGateway, map[string]string{"error": "无法确认 OpenDesign 已撤销登录，请重试"})
 	}
+	// Re-read after logout so a concurrent new sign-in is never cleared.
+	m.importMu.Lock()
+	defer m.importMu.Unlock()
+	entry, current, err := findOursAccount(m.bridge, req.AuthIndex)
+	if err != nil {
+		return managementError(err)
+	}
+	if controlKeyFromStorage(current) != controlKey {
+		return managementJSON(http.StatusConflict, map[string]string{"error": "账号已变更，请刷新账号列表"})
+	}
+	fields, err = decodeRawObject(current)
+	if err != nil {
+		return managementError(err)
+	}
+	for _, key := range []string{controlKeyField, controlKeyIDField, loggedInAtField, expiresAtField, tokenExpiriesField, workspaceIDField, workspaceNameField} {
+		delete(fields, key)
+	}
+	updated, err := marshalRawObject(fields)
+	if err != nil || m.bridge.AuthSave(entry.Name, updated) != nil {
+		return managementJSON(http.StatusBadGateway, map[string]string{"error": "已撤销登录，但 CPA 未能清除本地登录信息，请重试"})
+	}
+	m.quotaMu.Lock()
+	delete(m.quotaCache, authIDForEntry(entry))
+	m.quotaMu.Unlock()
 	return managementJSON(http.StatusOK, map[string]any{"ok": true, "revoked": true})
 }
 

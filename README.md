@@ -124,7 +124,7 @@ make build
    （或配置的源站），否则丢弃并回退到 `account-api-url`。
 4. **先安全写入 auth 文件，再发送 `POST .../complete`**。如果保存失败，插件立即调用
    `POST /api/v1/cli/logout` 撤销刚签发的 key，不会发送 `complete`。
-5. 账号文件名由用户 ID 稳定派生：`opendesign-<sha256(user id) 前 16 字节 hex>.json`。
+5. 账号文件名由用户 ID 稳定派生：`opendesign-<sha256("opendesign-user:" + user id) 前 16 字节 hex>.json`。
    同一用户重新登录会更新同一个文件，并保留 `mode`、`label`、`prefix`、`proxy_url`、
    `weight`、`priority`、`note`、`disabled` 等字段；新账号保存成功后撤销被替换的旧登录凭据。
 6. 登录时记录非敏感过期字段：`expires_at`、`token_expiries`、`logged_in_at`。
@@ -180,10 +180,9 @@ curl -H "Authorization: Bearer $CPA_MANAGEMENT_KEY" \
    （`designPlanWindows` + `wallet.balanceUsd`）。
 4. **计费接口 401/403 不等于登录过期**：收到计费 401/403 时，插件**只再调用一次**
    `GET /api/v1/workspaces` 做判断：
-   - 工作区目录也 401/403 → 返回 `sign_in_expired`（与 OpenDesign 官方分类一致）；
-   - 工作区目录正常（或 5xx/网络错误）→ 返回 `quota_temporarily_unavailable`，并保留上次
+   - 只有工作区目录返回 API 401 才报 `sign_in_expired`；
+   - 工作区目录正常、403、网络拦截或 5xx→ 返回 `quota_temporarily_unavailable`，并保留上次
      成功结果作为 stale 展示。
-   - 工作区目录本身 401/403 → 直接 `sign_in_expired`。
 5. 未知数据保持未知：缺失的窗口、余额或套餐不会显示为 0% / 100% / $0。
 6. 30 秒内存缓存；页面“刷新配额”可强制刷新。
 7. 错误码：`not_signed_in`（仅 API key 账号）、`sign_in_expired`、
@@ -192,7 +191,7 @@ curl -H "Authorization: Bearer $CPA_MANAGEMENT_KEY" \
    模型路由；模型调用继续使用 `api_key`。
 9. `SupportedProviders` 只声明 `["openai-compatible-opendesign"]`。CPA 统一入口
    `POST /v0/management/quota/fetch` 对 chat 模式 OpenDesign 账号返回配额，对真实
-   codex/claude 账号直接拒绝；`responses`/`messages` 模式账号的配额只在插件页面显示。
+   codex/claude 账号直接拒绝；`responses`/`messages` 模式请用插件页面，或在请求体中指定 `plugin_id: "cliproxyapi-opendesign-provider"`。
 
 ## 管理页面与接口
 
@@ -203,9 +202,11 @@ curl -H "Authorization: Bearer $CPA_MANAGEMENT_KEY" \
   `textContent` / DOM API 渲染。
 - 页面首次使用需输入 CPA 管理密钥；密钥只随 `Authorization: Bearer` 发送，仅保存在当前
   标签页 `sessionStorage`（不使用 `localStorage`，不写入 URL、页面文本或日志）。
-- 账号列表展示：备注/文件名、模式下拉、模型数量与 revision、登录/停用状态、
+- 账号列表展示：备注/文件名、模式下拉、模型数量、登录/停用状态、
   配额条（5 小时 / 7 天剩余比例与重置时间）、余额、工作区；支持启用/停用、刷新模型、
-  刷新配额、退出登录（调用 `POST /api/v1/cli/logout` 撤销 controlKey）、删除账号文件。
+  刷新配额、退出登录、删除账号文件。
+- 退出登录会请求 OpenDesign 撤销登录并清除本地 controlKey 和额度缓存，模型 API key 仍保存在 CPA。
+  如需彻底移除账号，请先退出再删除，单独删除文件不会撤销上游登录。
 - 切换模式、启用/停用、删除账号直接使用 CPA 自带的 `/v0/management/auth-files` 接口。
 - 插件自己的管理接口（需 CPA 管理密钥）：
   - `GET /v0/management/plugins/cliproxyapi-opendesign-provider/accounts`
@@ -265,7 +266,7 @@ bash scripts/build-cpa-host.sh v8.1.37 /tmp/cpa/cli-proxy-api
     `SupportedProviders` 仅 chat provider；
   - 登录：设备授权请求、host 名、`claimRegistrationInvite=false`、先保存后 complete、
     保存失败撤销、重新登录保留字段、denied/expired/cancelled/取消、会话过期；
-  - 管理路由：账号列表无密钥、模式切换、批量导入与重复拒绝、配额/刷新模型/登出、
+  - 管理路由：账号列表无密钥、批量导入与重复拒绝、配额/刷新模型/登出、
     CSP 响应头。
 - **Node UI 测试**（`internal/web/ui.test.cjs`）：
   - 端点前缀推导、安全上下文、key 解析/去重、配额与登录视图规范化、静态资源安全约束；

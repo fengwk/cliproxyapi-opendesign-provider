@@ -32,6 +32,7 @@ const (
 type loginSession struct {
 	id            string
 	mode          string
+	accountOrigin string
 	deviceID      string
 	deviceSecret  string
 	userCode      string
@@ -158,6 +159,7 @@ func (m *Manager) startLogin(callbackID, mode string) (loginView, error) {
 	session := &loginSession{
 		id:            newLoginID(),
 		mode:          mode,
+		accountOrigin: cfg.AccountAPIURL,
 		deviceID:      device.DeviceID,
 		deviceSecret:  device.DeviceSecret,
 		userCode:      device.UserCode,
@@ -172,14 +174,7 @@ func (m *Manager) startLogin(callbackID, mode string) (loginView, error) {
 	if m.logins == nil {
 		m.logins = map[string]*loginSession{}
 	}
-	for id, existing := range m.logins {
-		existing.mu.Lock()
-		finished := existing.state != loginStatePending && now.Sub(existing.finishedAt) > loginKeep
-		existing.mu.Unlock()
-		if finished {
-			delete(m.logins, id)
-		}
-	}
+	m.pruneLoginsLocked(now)
 	if len(m.logins) >= maxLogins {
 		m.loginMu.Unlock()
 		return loginView{}, pluginError("login_busy", "当前登录会话过多，请稍后再试", http.StatusTooManyRequests)
@@ -187,6 +182,21 @@ func (m *Manager) startLogin(callbackID, mode string) (loginView, error) {
 	m.logins[session.id] = session
 	m.loginMu.Unlock()
 	return session.view(), nil
+}
+
+func (m *Manager) pruneLoginsLocked(now time.Time) {
+	for id, existing := range m.logins {
+		existing.mu.Lock()
+		finished := existing.state != loginStatePending && now.Sub(existing.finishedAt) > loginKeep
+		abandoned := existing.state == loginStatePending && !existing.saving && !now.Before(existing.expiresAt)
+		if abandoned {
+			existing.state = loginStateExpired
+		}
+		existing.mu.Unlock()
+		if finished || abandoned {
+			delete(m.logins, id)
+		}
+	}
 }
 
 func (m *Manager) lookupLogin(id string) (*loginSession, bool) {
@@ -230,7 +240,10 @@ func (m *Manager) pollLogin(callbackID, id string) loginPollResult {
 	session.mu.Unlock()
 
 	cfg := m.config()
-	client := newVelaClient(m.doLoginHTTP(callbackID, loginTimeout), cfg.AccountAPIURL)
+	if cfg.AccountAPIURL != session.accountOrigin {
+		return m.finishLogin(session, loginStateFailed, "登录地址已变更，请重新登录")
+	}
+	client := newVelaClient(m.doLoginHTTP(callbackID, loginTimeout), session.accountOrigin)
 	token, expiries, err := client.pollToken(deviceID, deviceSecret)
 	if err != nil {
 		if status, okStatus := velaStatusOf(err); okStatus && status >= 400 && status < 500 && status != http.StatusTooManyRequests {
@@ -325,7 +338,7 @@ func (m *Manager) cancelLogin(callbackID, id string) loginView {
 	deviceID, deviceSecret := session.deviceID, session.deviceSecret
 	view := session.viewLocked()
 	session.mu.Unlock()
-	client := newVelaClient(m.doLoginHTTP(callbackID, 5*time.Second), m.config().AccountAPIURL)
+	client := newVelaClient(m.doLoginHTTP(callbackID, 5*time.Second), session.accountOrigin)
 	_ = client.cancelDeviceAuthorization(deviceID, deviceSecret)
 	return view
 }
@@ -392,34 +405,31 @@ func (m *Manager) saveApprovedLogin(callbackID string, cfg Config, session *logi
 		}
 	}
 
+	// Finish network discovery before reading settings: a slow workspace lookup
+	// must not cause a stale file to overwrite a concurrent edit.
+	items, _ := client.workspaces(token.ControlKey)
 	fileName := stableUserFileName(token.User.ID)
+	m.importMu.Lock()
+	unlock := sync.OnceFunc(m.importMu.Unlock)
+	defer unlock()
 	fields := map[string]json.RawMessage{}
 	existingRaw, _, found, errRead := m.authRecord(fileName)
 	if errRead == nil && found {
 		fields, errRead = decodeRawObject(existingRaw)
 	}
 	if errRead != nil {
-		// Saving now could overwrite the settings of an existing account.
 		revoke()
 		return pluginapi.AuthData{}, errors.New("无法读取 CPA 凭据，请重试")
 	}
 	previousKey, previousKeyID := controlKeyFromRaw(fields), rawStringValue(fields, controlKeyIDField)
 	previousAPI := accountAPIURL(cfg, storedAccountAPIURL(fields))
-	existingMode, modeErr := parseModeFromRaw(fields)
-	if modeErr != nil || !validMode(existingMode) {
-		existingMode = session.mode
-	}
-	if !validMode(existingMode) {
-		existingMode = modeChat
-	}
-	preferredWorkspace := storedWorkspaceID(fields)
-
-	var workspace velaWorkspace
-	if items, err := client.workspaces(token.ControlKey); err == nil {
-		if picked, ok := pickWorkspace(items, preferredWorkspace); ok {
-			workspace = picked
+	existingMode := session.mode
+	if found {
+		if savedMode, err := parseModeFromRaw(fields); err == nil {
+			existingMode = savedMode
 		}
 	}
+	workspace, _ := pickWorkspace(items, storedWorkspaceID(fields))
 
 	if err := setRawField(fields, authTypeField, AuthIdentifier); err != nil {
 		revoke()
@@ -455,6 +465,7 @@ func (m *Manager) saveApprovedLogin(callbackID string, cfg Config, session *logi
 		_ = setRawField(fields, workspaceNameField, workspace.WorkspaceName)
 	}
 	_ = setRawField(fields, loggedInAtField, m.now().UTC().Format(time.RFC3339))
+	deleteRawField(fields, expiresAtField)
 	if len(expiries) > 0 {
 		_ = setRawField(fields, tokenExpiriesField, expiries)
 		if value := expiries["expiresAt"]; value != "" {
@@ -464,7 +475,6 @@ func (m *Manager) saveApprovedLogin(callbackID string, cfg Config, session *logi
 		}
 	} else {
 		deleteRawField(fields, tokenExpiriesField)
-		deleteRawField(fields, expiresAtField)
 	}
 
 	updated, err := marshalRawObject(fields)
@@ -474,9 +484,7 @@ func (m *Manager) saveApprovedLogin(callbackID string, cfg Config, session *logi
 	}
 	// Saving re-registers the account at once: make that fetch its models anew.
 	m.catalogMu.Lock()
-	if entry := m.catalogs[fileName]; entry != nil {
-		entry.nextCheck = m.now()
-	}
+	delete(m.catalogs, fileName)
 	m.catalogMu.Unlock()
 	if err := m.bridge.AuthSave(fileName, updated); err != nil {
 		revoke()
@@ -486,6 +494,8 @@ func (m *Manager) saveApprovedLogin(callbackID string, cfg Config, session *logi
 	m.quotaMu.Lock()
 	delete(m.quotaCache, fileName)
 	m.quotaMu.Unlock()
+
+	unlock()
 
 	if err := client.completeDeviceAuthorization(session.deviceID, session.deviceSecret); err != nil {
 		// The account is already stored and usable; a failed completion receipt

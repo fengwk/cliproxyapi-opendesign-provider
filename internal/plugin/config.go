@@ -136,10 +136,8 @@ func modelsURL(cfg Config) string {
 }
 
 func accountAPIURL(cfg Config, stored string) string {
-	if stored = strings.TrimSpace(stored); stored != "" {
-		if _, err := validateOriginURL(stored, "api_url"); err == nil {
-			return stored
-		}
+	if trusted := sanitizeAccountURL(cfg, stored); trusted != "" {
+		return trusted
 	}
 	if value := strings.TrimSpace(cfg.AccountAPIURL); value != "" {
 		return value

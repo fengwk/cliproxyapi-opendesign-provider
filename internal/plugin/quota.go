@@ -145,10 +145,10 @@ func (m *Manager) fetchQuotaResult(callbackID string, id quotaIdentity, force bo
 	success, failure := m.fetchQuotaUpstream(callbackID, id)
 	m.quotaMu.Lock()
 	defer m.quotaMu.Unlock()
-	entry = m.quotaCache[id.AuthID]
-	if entry == nil {
-		entry = &quotaCacheEntry{}
-		m.quotaCache[id.AuthID] = entry
+	// A concurrent sign-out, re-login or reconfiguration may have evicted
+	// this entry. Never repopulate a new session with the old result.
+	if m.quotaCache[id.AuthID] != entry {
+		return quotaResult{ErrorCode: quotaErrTemporarilyUnavail, ErrorMessage: quotaMsgUnavailable}
 	}
 	entry.lastAttempt = now
 	if failure == nil {
@@ -179,7 +179,7 @@ func (m *Manager) fetchQuotaUpstream(callbackID string, id quotaIdentity) (quota
 	client := m.quotaClient(callbackID, id.AccountAPIURL)
 	items, err := client.workspaces(id.ControlKey)
 	if err != nil {
-		if velaAuthRejected(err) {
+		if velaUnauthorized(err) {
 			return quotaSuccess{}, &quotaFailure{code: quotaErrSignInExpired, message: quotaMsgSignInExpired}
 		}
 		return quotaSuccess{}, &quotaFailure{code: quotaErrTemporarilyUnavail, message: quotaMsgUnavailable}
@@ -232,11 +232,11 @@ func (m *Manager) fetchQuotaUpstream(callbackID string, id quotaIdentity) (quota
 
 // decideBillingAuthFailure makes exactly one fresh workspace-directory call to
 // decide whether a billing 401/403 reflects an expired sign-in or an internal
-// billing failure. The official app classifies both 401 and 403 on the workspace
-// directory as unauthorized, so both mean the sign-in expired or was revoked.
+// billing failure. Only an API 401 on the directory confirms
+// expiration. Permission errors and proxy blocks are inconclusive.
 func (m *Manager) decideBillingAuthFailure(client velaClient, controlKey string) *quotaFailure {
 	_, err := client.workspaces(controlKey)
-	if err != nil && velaAuthRejected(err) {
+	if velaUnauthorized(err) {
 		return &quotaFailure{code: quotaErrSignInExpired, message: quotaMsgSignInExpired}
 	}
 	return &quotaFailure{code: quotaErrTemporarilyUnavail, message: quotaMsgUnavailable}

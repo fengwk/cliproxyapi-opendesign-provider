@@ -84,6 +84,9 @@ func TestModeURLMapping(t *testing.T) {
 	if got := accountAPIURL(cfg, "https://custom.open-design.ai"); got != "https://custom.open-design.ai" {
 		t.Fatalf("accountAPIURL stored = %q", got)
 	}
+	if got := accountAPIURL(cfg, "https://evil.example"); got != DefaultAccountAPIURL {
+		t.Fatal("untrusted HTTPS account origin")
+	}
 	if got := accountAPIURL(cfg, "http://evil.example"); got != DefaultAccountAPIURL {
 		t.Fatalf("accountAPIURL accepted untrusted stored URL: %q", got)
 	}

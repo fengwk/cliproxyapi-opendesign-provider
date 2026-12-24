@@ -78,6 +78,11 @@ func velaAuthRejected(err error) bool {
 		(apiErr.Status == http.StatusUnauthorized || apiErr.Status == http.StatusForbidden)
 }
 
+func velaUnauthorized(err error) bool {
+	var apiErr *velaError
+	return errors.As(err, &apiErr) && !apiErr.Blocked && apiErr.Status == http.StatusUnauthorized
+}
+
 func velaNotFound(err error) bool {
 	status, ok := velaStatusOf(err)
 	return ok && status == http.StatusNotFound
@@ -321,32 +326,23 @@ func (c velaClient) workspaces(controlKey string) ([]velaWorkspace, error) {
 	return items, nil
 }
 
-// pickWorkspace follows the official pickDefaultWorkspace order: an active
-// membership whose lifecycle is not deleted, preferring the saved workspace id,
-// then a personal workspace, then the first candidate.
+// Keep an existing non-deleted membership. For a new selection follow
+// OpenDesign's selectDefaultCandidate: only active workspaces are eligible.
 func pickWorkspace(items []velaWorkspace, preferredID string) (velaWorkspace, bool) {
-	candidates := make([]velaWorkspace, 0, len(items))
+	preferredID = strings.TrimSpace(preferredID)
+	var fallback velaWorkspace
 	for _, item := range items {
-		if item.MemberStatus == "active" && item.LifecycleState != "deleted" {
-			candidates = append(candidates, item)
+		if item.MemberStatus != "active" || item.LifecycleState == "deleted" {
+			continue
 		}
-	}
-	if preferredID = strings.TrimSpace(preferredID); preferredID != "" {
-		for _, item := range candidates {
-			if item.WorkspaceID == preferredID {
-				return item, true
-			}
-		}
-	}
-	for _, item := range candidates {
-		if item.WorkspaceType == "personal" {
+		if preferredID != "" && item.WorkspaceID == preferredID {
 			return item, true
 		}
+		if item.LifecycleState == "active" && (fallback.WorkspaceID == "" || (fallback.WorkspaceType != "personal" && item.WorkspaceType == "personal")) {
+			fallback = item
+		}
 	}
-	if len(candidates) > 0 {
-		return candidates[0], true
-	}
-	return velaWorkspace{}, false
+	return fallback, fallback.WorkspaceID != ""
 }
 
 func (c velaClient) fundingCheckRaw(controlKey, workspaceID string) ([]byte, error) {

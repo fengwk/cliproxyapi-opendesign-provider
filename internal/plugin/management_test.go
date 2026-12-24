@@ -96,7 +96,6 @@ func TestManagementRegistrationAndResources(t *testing.T) {
 	}
 	for _, want := range []string{
 		"GET /plugins/" + PluginID + "/accounts",
-
 		"POST /plugins/" + PluginID + "/keys",
 		"POST /plugins/" + PluginID + "/accounts/login",
 		"GET /plugins/" + PluginID + "/accounts/login/status",
@@ -157,7 +156,7 @@ func TestManagementRegistrationAndResources(t *testing.T) {
 	}
 }
 
-func TestManagementAccountsListModeChangeAndNoSecrets(t *testing.T) {
+func TestManagementAccountsListAndNoSecrets(t *testing.T) {
 	host := newFakeHost()
 	oursRaw, _ := json.Marshal(map[string]any{
 		"type": AuthIdentifier, "oauth_provider": AuthIdentifier, "mode": modeChat,
@@ -443,9 +442,35 @@ func TestManagementQuotaRefreshModelsAndSignout(t *testing.T) {
 	if loginMock.logoutBodies[0]["controlKeyId"] != "ckid-1" || loginMock.logoutBodies[0]["expectedAppUserId"] != "user-1" {
 		t.Fatalf("logout body = %+v", loginMock.logoutBodies[0])
 	}
+	saved, ok := host.lastSave()
+	if !ok || controlKeyFromStorage(saved.JSON) != "" || apiKeyFromStorage(saved.JSON) != "sk-amr-runtime-secret" || len(m.quotaCache) != 0 {
+		t.Fatal("signout must clear control credentials and cached quota only")
+	}
 	keySignout := callManagement(t, m, http.MethodPost, managementPath+signoutRoute, nil, map[string]string{"auth_index": "idx-2"})
 	_ = json.Unmarshal(keySignout.Body, &signoutPayload)
 	if !signoutPayload.OK || signoutPayload.Revoked || loginMock.logoutCalls != 1 {
 		t.Fatalf("key signout = %+v logoutCalls=%d", signoutPayload, loginMock.logoutCalls)
+	}
+}
+
+func TestSignoutKeepsAccountOnFailureOrConcurrentRelogin(t *testing.T) {
+	for _, status := range []int{http.StatusForbidden, http.StatusServiceUnavailable, http.StatusOK} {
+		host := newFakeHost()
+		entries := []pluginapi.HostAuthFileEntry{{ID: "opendesign-user.json", Name: "opendesign-user.json", AuthIndex: "idx"}}
+		host.setFiles(entries, map[string][]byte{"idx": []byte(`{"type":"opendesign","control_key":"ck-before"}`)})
+		host.httpFn = func(string, string, http.Header, []byte) (pluginapi.HTTPResponse, error) {
+			if status == http.StatusOK {
+				host.setFiles(entries, map[string][]byte{"idx": []byte(`{"type":"opendesign","control_key":"ck-new"}`)})
+			}
+			return pluginapi.HTTPResponse{StatusCode: status}, nil
+		}
+		resp := callManagement(t, newTestManager(host), http.MethodPost, managementPath+signoutRoute, nil, map[string]string{"auth_index": "idx"})
+		want := http.StatusBadGateway
+		if status == http.StatusOK {
+			want = http.StatusConflict
+		}
+		if resp.StatusCode != want || len(host.saveLog()) != 0 {
+			t.Fatalf("logout %d: status %d, saves %d", status, resp.StatusCode, len(host.saveLog()))
+		}
 	}
 }

@@ -617,7 +617,7 @@ func TestLoginEndToEndAndReloginUpdatesSameFile(t *testing.T) {
 		return err == nil && strings.Contains(string(raw), "sk-amr-runtime-1")
 	})
 
-	start := startPluginLogin(t, h, "chat")
+	start := startPluginLogin(t, h, "messages")
 	id, _ := start["id"].(string)
 	if id == "" || start["user_code"] != "ABCD-1234" ||
 		start["activation_url"] != "https://open-design.ai/device?code=ABCD-1234" {
@@ -643,7 +643,7 @@ func TestLoginEndToEndAndReloginUpdatesSameFile(t *testing.T) {
 	if saved["api_key"] != "sk-amr-runtime-1" || saved["control_key"] != "ck-control-1" ||
 		saved["control_key_id"] != "ckid-1" || saved["user_id"] != "user-1" ||
 		saved["email"] != "user@example.com" || saved["user_name"] != "User One" ||
-		saved["mode"] != "chat" || saved["oauth_provider"] != "opendesign" ||
+		saved["mode"] != "messages" || saved["oauth_provider"] != "opendesign" ||
 		saved["workspace_id"] != "ws-personal" || saved["workspace_name"] != "Personal WS" {
 		t.Fatalf("saved login fields = %+v", saved)
 	}
@@ -842,6 +842,21 @@ func TestNativeCPALoginFlow(t *testing.T) {
 	if complete != 1 {
 		t.Fatalf("native login /complete calls = %d, want 1", complete)
 	}
+	account := h.accountByName(fileName)
+	if !account.SignedIn {
+		t.Fatal("native login did not persist the control key")
+	}
+	status, raw = h.mgmt(http.MethodPost, pluginRoute+"/accounts/signout", map[string]string{"auth_index": account.AuthIndex})
+	if status != http.StatusOK || !strings.Contains(string(raw), `"revoked":true`) {
+		t.Fatalf("signout status=%d body=%s", status, raw)
+	}
+	h.restart()
+	h.waitAccount(fileName, 10*time.Second, func(a accountInfo) bool { return !a.SignedIn })
+	file := readFileBytes(t, filepath.Join(h.authDir, fileName))
+	if strings.Contains(string(file), `"control_key`) || !strings.Contains(string(file), "sk-amr-runtime-1") {
+		t.Fatal("signout must clear the control key and retain the model key")
+	}
+
 }
 
 func TestModelsAppearAfterStartupOutage(t *testing.T) {
