@@ -228,6 +228,35 @@ func TestConfigExampleContract(t *testing.T) {
 	}
 }
 
+func TestReadmeCoversInstallAndInteractions(t *testing.T) {
+	raw := readFile(t, "README.md")
+	for _, needle := range []string{
+		"v8.1.36",
+		"v8.1.37",
+		"registry.json",
+		"plugins:",
+		"store-sources",
+		"cliproxyapi-opendesign-provider",
+		"openai-compatible-opendesign",
+		"codex",
+		"claude",
+		"amr-link.open-design.ai",
+		"amr-api.open-design.ai",
+		"sk-amr-",
+		"quota/fetch",
+		"/responses/compact",
+		"websocket",
+		"cliproxyapi-concurrency-limit",
+		"controlKey",
+		"登录",
+		"配额",
+	} {
+		if !strings.Contains(raw, needle) {
+			t.Errorf("README.md is missing %q", needle)
+		}
+	}
+}
+
 func TestReadmeCoversInstallAndSettings(t *testing.T) {
 	raw := readFile(t, "README.md")
 	for _, needle := range []string{
@@ -245,7 +274,7 @@ func TestDeliveryDocsAndNotices(t *testing.T) {
 	for _, path := range []string{
 		"LICENSE",
 		"THIRD_PARTY_NOTICES.md",
-		"docs/release-notes-v0.1.2.md",
+		"docs/release-notes-v0.1.3.md",
 		"config.example.yaml",
 	} {
 		if strings.TrimSpace(readFile(t, path)) == "" {

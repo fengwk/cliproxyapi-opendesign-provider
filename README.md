@@ -41,10 +41,17 @@ plugins:
 
 地址必须使用 `https`，只有本机地址可以使用 `http`。完整示例见 [config.example.yaml](config.example.yaml)。
 
-## 从 v0.1.x 升级
+## 从 v0.1.2 及更早版本升级
 
-- 不再区分 Chat、Responses、Messages 模式。旧账号会自动迁移，不需要重新登录。
+- **如果曾在 CPA 中刷新过被识别为 `codex` 或 `claude` 的 OpenDesign 账号配额，请在 OpenDesign 撤销相应 Key，升级后重新登录。** 旧版面板可能已将模型 Key 发给对应厂商。自动迁移不会撤销旧 Key。
+- 不再区分 Chat、Responses、Messages 模式。旧账号自动迁移为 `openai-compatible-opendesign`。如果使用 `cliproxyapi-concurrency-limit`，请把 OpenDesign 的 provider 限制配置到这个新名称下。
 - 插件不再有自己的页面，批量导入 API Key、手动刷新模型和页面内退出登录也随之移除。
+
+## 兼容性
+
+- 使用 CPA SDK v8.1.36，在 CPA v8.1.37 上验证。上游不提供 `/responses/compact` 和 Responses websocket。
+- CPA 管理接口 `POST /v0/management/quota/fetch` 需要 `auth_index`。插件用登录时的 `controlKey` 查额度，单独导入的 `sk-amr-` 模型 Key 不能查额度。
+- 请求模型时使用账号保存的工作区 ID；没有指定工作区时使用个人默认工作区。查不到对应工作区时，不显示其他工作区的额度。
 
 ## 安全
 
