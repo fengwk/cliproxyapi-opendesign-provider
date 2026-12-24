@@ -80,6 +80,7 @@ func TestQuotaErrors(t *testing.T) {
 		{name: "other provider", file: `{"type":"codex","access_token":"x"}`, want: errQuotaUnsupported},
 		{name: "key only", file: `{"type":"opendesign","api_key":"sk-amr-runtime"}`, want: errQuotaNotSignedIn},
 		{name: "sign-in revoked", file: signedInFile, workspaces: []int{401}, want: errQuotaSignInExpired},
+		{name: "saved workspace no longer available", file: strings.TrimSuffix(signedInFile, "}") + `,"workspace_id":"removed"}`, workspaces: []int{200}, want: errQuotaUnavailable},
 		{name: "directory forbidden", file: signedInFile, workspaces: []int{403}, want: errQuotaUnavailable},
 		{name: "revoked between requests", file: signedInFile, workspaces: []int{200, 401}, billing: 401, want: errQuotaSignInExpired},
 		{name: "billing refused, sign-in valid", file: signedInFile, workspaces: []int{200, 200}, billing: 401, want: errQuotaUnavailable},

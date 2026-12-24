@@ -163,6 +163,10 @@ func Parse(fileName string, raw []byte) (Record, error) {
 	if _, err := apiKeyFrom(fields); err != nil {
 		return Record{}, err
 	}
+	// CPA expands header values starting with $ from the caller's request.
+	if id := rawString(fields, fieldWorkspaceID); id != "" && (!IsSafeKey(id) || strings.HasPrefix(id, "$")) {
+		return Record{}, errors.New("invalid OpenDesign workspace id")
+	}
 	name := strings.TrimSpace(fileName)
 	if name == "" {
 		name = strings.TrimSpace(rawString(fields, "id"))
@@ -228,7 +232,7 @@ func (r Record) fieldNames() []string {
 }
 
 func (r Record) attributes(baseURL string) map[string]string {
-	return map[string]string{
+	attrs := map[string]string{
 		fieldAPIKey:        r.APIKey(),
 		"auth_kind":        authKindAPIKey,
 		"base_url":         baseURL,
@@ -236,6 +240,10 @@ func (r Record) attributes(baseURL string) map[string]string {
 		"provider_key":     ProviderType,
 		fieldOAuthProvider: OAuthProvider,
 	}
+	if id := r.WorkspaceID(); id != "" {
+		attrs["header:X-Vela-Workspace-Id"] = id
+	}
+	return attrs
 }
 
 func (r Record) authData(baseURL string, metadata map[string]any) pluginapi.AuthData {
@@ -320,7 +328,7 @@ func (r Record) ApplySignIn(in SignIn) (Record, error) {
 	if err != nil {
 		return Record{}, errors.New("encode auth record")
 	}
-	return Record{fileName: r.fileName, fields: fields, raw: raw}, nil
+	return Parse(r.fileName, raw)
 }
 
 // WithNextModelRevision returns the file with its model revision increased.

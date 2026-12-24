@@ -23,6 +23,7 @@ type upstreamRequest struct {
 	RawQuery      string
 	Authorization string
 	ContentType   string
+	WorkspaceID   string
 	Body          []byte
 	Stream        bool
 }
@@ -97,6 +98,7 @@ func (g *modelGateway) handle(w http.ResponseWriter, r *http.Request) {
 		RawQuery:      r.URL.RawQuery,
 		Authorization: r.Header.Get("Authorization"),
 		ContentType:   r.Header.Get("Content-Type"),
+		WorkspaceID:   r.Header.Get("X-Vela-Workspace-Id"),
 		Body:          body,
 		Stream:        stream,
 	}

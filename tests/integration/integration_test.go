@@ -190,6 +190,9 @@ func TestChatOnlyAllClientFormatsStreamNonStreamAndImage(t *testing.T) {
 					t.Fatalf("upstream POST requests = %d, want 1: %+v", len(posts), posts)
 				}
 				up := posts[0]
+				if up.WorkspaceID != "" {
+					t.Fatalf("unexpected workspace %q", up.WorkspaceID)
+				}
 				if up.Path != "/v1/chat/completions" {
 					t.Fatalf("upstream path = %q, want /v1/chat/completions", up.Path)
 				}
@@ -670,6 +673,9 @@ func TestNativeCPALoginEndToEndReloginAndModelServing(t *testing.T) {
 	posts := gw.postRequests()
 	if len(posts) != before+1 || posts[len(posts)-1].Authorization != "Bearer sk-amr-runtime-1" || posts[len(posts)-1].Path != "/v1/chat/completions" {
 		t.Fatalf("upstream call after login = %+v", posts)
+	}
+	if got := posts[before].WorkspaceID; got != "ws-personal" {
+		t.Fatalf("upstream workspace = %q", got)
 	}
 
 	// Restart: models load again automatically from persisted auth.

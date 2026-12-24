@@ -145,3 +145,10 @@ func TestUserFileNameIsStablePerUser(t *testing.T) {
 		t.Fatalf("file name = %q", got)
 	}
 }
+
+func TestWorkspaceCannotReferenceCallerHeaders(t *testing.T) {
+	_, err := New("login.json").ApplySignIn(SignIn{APIKey: "sk-amr-test", WorkspaceID: "$Authorization"})
+	if err == nil {
+		t.Fatal("accepted a dynamic workspace header")
+	}
+}

@@ -82,8 +82,10 @@ func readBilling(client opendesign.Client, record accountfile.Record) (opendesig
 	if err != nil {
 		return opendesign.Billing{}, err
 	}
-	workspace, ok := opendesign.PickWorkspace(workspaces, record.WorkspaceID())
-	if !ok {
+	// Never show a fallback workspace's quota for a different billing target.
+	id := record.WorkspaceID()
+	workspace, ok := opendesign.PickWorkspace(workspaces, id)
+	if !ok || (id != "" && workspace.ID != id) || (id == "" && workspace.Type != "personal") {
 		return opendesign.Billing{}, errors.New("account has no active workspace")
 	}
 	billing, err := client.Billing(record.ControlKey(), workspace.ID)
