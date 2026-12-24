@@ -28,7 +28,7 @@ const (
 	managementBase = "/v0/management"
 	authFilesRoute = "/v0/management/auth-files"
 	quotaFetchPath = "/v0/management/quota/fetch"
-	pluginVersion  = "0.1.1"
+	pluginVersion  = "0.1.2"
 )
 
 var (
