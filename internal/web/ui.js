@@ -73,7 +73,6 @@ function deriveEndpoints(locationLike) {
     signoutUrl: base + "/accounts/signout",
     quotaUrl: base + "/accounts/quota",
     credentialsUrl: prefix + "/v0/management/auth-files",
-    fieldsUrl: prefix + "/v0/management/auth-files/fields",
     statusUrl: prefix + "/v0/management/auth-files/status"
   };
 }
@@ -734,9 +733,9 @@ function initApp(win, doc) {
   /* ---- account actions ---- */
 
   function patchMode(account, select, mode) {
-    apiFetch(endpoints.fieldsUrl, {
+    apiFetch(endpoints.accountsUrl, {
       method: "PATCH",
-      body: { name: account.name, mode: mode }
+      body: { auth_index: account.auth_index, mode: mode }
     }).then(function () {
       return loadAccounts().then(function () {
         setStatus("已切换模式，几秒内生效。", "ok");

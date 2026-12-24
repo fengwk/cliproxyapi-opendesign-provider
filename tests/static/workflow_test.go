@@ -224,7 +224,7 @@ func TestDeliveryDocsAndNotices(t *testing.T) {
 	for _, path := range []string{
 		"LICENSE",
 		"THIRD_PARTY_NOTICES.md",
-		"docs/release-notes-v0.1.0.md",
+		"docs/release-notes-v0.1.1.md",
 		"config.example.yaml",
 	} {
 		if strings.TrimSpace(readFile(t, path)) == "" {

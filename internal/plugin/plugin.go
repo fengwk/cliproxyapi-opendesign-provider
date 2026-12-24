@@ -37,7 +37,7 @@ const (
 )
 
 // Version is overridden at build time through -ldflags.
-var Version = "0.1.0"
+var Version = "0.1.1"
 
 // minimumHostSchema is the oldest host plugin schema this plugin supports.
 const minimumHostSchema uint32 = 6

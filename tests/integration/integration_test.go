@@ -322,9 +322,9 @@ func TestModeChangeTakesEffectWithoutRestart(t *testing.T) {
 		t.Fatalf("initial account = %+v", account)
 	}
 
-	status, raw := h.mgmt(http.MethodPatch, authFilesRoute+"/fields", map[string]string{
-		"name": account.Name,
-		"mode": "responses",
+	status, raw := h.mgmt(http.MethodPatch, pluginRoute+"/accounts", map[string]string{
+		"auth_index": account.AuthIndex,
+		"mode":       "responses",
 	})
 	if status != http.StatusOK {
 		t.Fatalf("mode change to responses status=%d body=%s", status, raw)
@@ -335,10 +335,9 @@ func TestModeChangeTakesEffectWithoutRestart(t *testing.T) {
 	if !account.ModeValid {
 		t.Fatalf("responses mode marked invalid: %+v", account)
 	}
-	// The switch must survive a restart: CPA leaves the previous runtime type in
-	// the file, so the plugin has to resolve the provider from the mode.
+	// The mode must survive a restart regardless of CPA rewriting the type.
 	h.restart()
-	h.waitAccount("opendesign-key-mode.json", 20*time.Second, func(a accountInfo) bool {
+	account = h.waitAccount("opendesign-key-mode.json", 20*time.Second, func(a accountInfo) bool {
 		return a.Mode == "responses" && a.Provider == "codex"
 	})
 	h.waitFor(20*time.Second, "model after restart", func() (bool, error) {
@@ -355,9 +354,9 @@ func TestModeChangeTakesEffectWithoutRestart(t *testing.T) {
 		t.Fatalf("responses-mode upstream = %+v", posts)
 	}
 
-	status, raw = h.mgmt(http.MethodPatch, authFilesRoute+"/fields", map[string]string{
-		"name": account.Name,
-		"mode": "messages",
+	status, raw = h.mgmt(http.MethodPatch, pluginRoute+"/accounts", map[string]string{
+		"auth_index": account.AuthIndex,
+		"mode":       "messages",
 	})
 	if status != http.StatusOK {
 		t.Fatalf("mode change to messages status=%d body=%s", status, raw)
@@ -691,9 +690,9 @@ func TestLoginEndToEndAndReloginUpdatesSameFile(t *testing.T) {
 		return a.SignedIn && a.Label == "Work" && a.Disabled
 	})
 	account := h.accountByName(fileName)
-	status, raw := h.mgmt(http.MethodPatch, authFilesRoute+"/fields", map[string]string{
-		"name": account.Name,
-		"mode": "responses",
+	status, raw := h.mgmt(http.MethodPatch, pluginRoute+"/accounts", map[string]string{
+		"auth_index": account.AuthIndex,
+		"mode":       "responses",
 	})
 	if status != http.StatusOK {
 		t.Fatalf("patch mode status=%d body=%s", status, raw)

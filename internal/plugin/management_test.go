@@ -84,7 +84,7 @@ func assertNoSecretText(t *testing.T, body []byte, secrets ...string) {
 
 func TestManagementRegistrationAndResources(t *testing.T) {
 	reg := managementRegistration()
-	if len(reg.Routes) != 8 || len(reg.Resources) != 3 {
+	if len(reg.Routes) != 9 || len(reg.Resources) != 3 {
 		t.Fatalf("registration = %d routes, %d resources", len(reg.Routes), len(reg.Resources))
 	}
 	seen := map[string]bool{}
@@ -96,6 +96,7 @@ func TestManagementRegistrationAndResources(t *testing.T) {
 	}
 	for _, want := range []string{
 		"GET /plugins/" + PluginID + "/accounts",
+		"PATCH /plugins/" + PluginID + "/accounts",
 		"POST /plugins/" + PluginID + "/keys",
 		"POST /plugins/" + PluginID + "/accounts/login",
 		"GET /plugins/" + PluginID + "/accounts/login/status",
@@ -156,7 +157,7 @@ func TestManagementRegistrationAndResources(t *testing.T) {
 	}
 }
 
-func TestManagementAccountsListAndNoSecrets(t *testing.T) {
+func TestManagementAccountsListModeChangeAndNoSecrets(t *testing.T) {
 	host := newFakeHost()
 	oursRaw, _ := json.Marshal(map[string]any{
 		"type": AuthIdentifier, "oauth_provider": AuthIdentifier, "mode": modeChat,
@@ -203,6 +204,45 @@ func TestManagementAccountsListAndNoSecrets(t *testing.T) {
 		second.Email != "u@example.com" || second.WorkspaceName != "WS One" || second.ModelCount != 2 ||
 		second.ModelRevision != 2 || second.Label != "Work" || second.Status != "active" {
 		t.Fatalf("second account = %+v", second)
+	}
+	// Mode change persists and preserves secrets and metadata.
+	patch := callManagement(t, m, http.MethodPatch, managementPath+accountsRoute, nil, map[string]string{
+		"auth_index": "idx-1", "mode": modeMessages,
+	})
+	if patch.StatusCode != http.StatusOK {
+		t.Fatalf("patch status = %d body=%s", patch.StatusCode, patch.Body)
+	}
+	assertNoSecretText(t, patch.Body, "sk-amr-secret-1", "ck-secret-1")
+	saves := host.saveLog()
+	if len(saves) != 1 || saves[0].Name != "opendesign-user.json" {
+		t.Fatalf("patch saves = %+v", saves)
+	}
+	var saved map[string]any
+	_ = json.Unmarshal(saves[0].JSON, &saved)
+	if saved["mode"] != modeMessages || saved["api_key"] != "sk-amr-secret-1" || saved["control_key"] != "ck-secret-1" ||
+		saved["label"] != "Work" || saved["email"] != "u@example.com" || saved["workspace_id"] != "ws-1" {
+		t.Fatalf("patched file = %+v", saved)
+	}
+
+	// Invalid requests and foreign credentials.
+	for name, body := range map[string]any{
+		"bad mode":      map[string]string{"auth_index": "idx-1", "mode": "bogus"},
+		"missing index": map[string]string{"mode": modeChat},
+		"unknown field": map[string]string{"auth_index": "idx-1", "mode": modeChat, "extra": "x"},
+	} {
+		resp := callManagement(t, m, http.MethodPatch, managementPath+accountsRoute, nil, body)
+		if resp.StatusCode != http.StatusBadRequest {
+			t.Errorf("%s status = %d, want 400", name, resp.StatusCode)
+		}
+	}
+	foreign := callManagement(t, m, http.MethodPatch, managementPath+accountsRoute, nil, map[string]string{
+		"auth_index": "idx-3", "mode": modeChat,
+	})
+	if foreign.StatusCode != http.StatusNotFound {
+		t.Fatalf("foreign patch status = %d body=%s", foreign.StatusCode, foreign.Body)
+	}
+	if len(host.saveLog()) != 1 {
+		t.Fatalf("invalid requests saved files: %d", len(host.saveLog()))
 	}
 }
 

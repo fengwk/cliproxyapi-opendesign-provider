@@ -1,8 +1,10 @@
-# v0.1.0
+# v0.1.1
 
 首个公开版本：`cliproxyapi-opendesign-provider`（显示名称 **OpenDesign**）——
 CLIProxyAPI 的薄型 OpenDesign Cloud 插件，只声明 `auth_provider`、`model_provider`、
 `quota_provider`、`management_api`，模型流量由 CPA 内置执行器处理。
+
+`v0.1.0` 未通过发布校验，未生成正式发布包。本版切换模式时通过 CPA `host.auth.save` 重新解析凭据并切换执行器。
 
 ## 新增
 

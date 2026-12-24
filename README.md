@@ -161,7 +161,7 @@ curl -H "Authorization: Bearer $CPA_MANAGEMENT_KEY" \
 - 只接受以 `sk-amr-` 开头的安全 token；
 - 重复 key（包括本批次内重复与已存在账号）会被拒绝，不覆盖已有账号；
 - 可选备注 `label` 与账号模式 `mode`；
-- 文件名 `opendesign-key-<sha256(key) 前 16 字节 hex>.json`；
+- 文件名 `opendesign-key-<sha256("opendesign-key:" + key) 前 16 字节 hex>.json`；
 - **仅导入 API key 的账号没有配额信息**（没有 controlKey，也不会调用登出撤销）。
 
 ## 配额
@@ -207,9 +207,10 @@ curl -H "Authorization: Bearer $CPA_MANAGEMENT_KEY" \
   刷新配额、退出登录、删除账号文件。
 - 退出登录会请求 OpenDesign 撤销登录并清除本地 controlKey 和额度缓存，模型 API key 仍保存在 CPA。
   如需彻底移除账号，请先退出再删除，单独删除文件不会撤销上游登录。
-- 切换模式、启用/停用、删除账号直接使用 CPA 自带的 `/v0/management/auth-files` 接口。
+- 切换模式通过 CPA `host.auth.save` 重新解析账号并切换执行器，不能只修改 `mode` 元数据。
+- 启用/停用、删除账号直接使用 CPA 自带的 `/v0/management/auth-files` 接口。
 - 插件自己的管理接口（需 CPA 管理密钥）：
-  - `GET /v0/management/plugins/cliproxyapi-opendesign-provider/accounts`
+  - `GET/PATCH /v0/management/plugins/cliproxyapi-opendesign-provider/accounts`
   - `POST /v0/management/plugins/cliproxyapi-opendesign-provider/keys`
   - `POST /v0/management/plugins/cliproxyapi-opendesign-provider/accounts/login`
   - `GET /v0/management/plugins/cliproxyapi-opendesign-provider/accounts/login/status?id=...`
